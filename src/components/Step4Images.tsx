@@ -31,7 +31,7 @@ export default function Step4Images({ data, onUpdate }: { data: AppData; onUpdat
         found.push({
           id: `commons-${page.pageid}`, url: info.url, thumbUrl: info.thumburl || info.url,
           title: page.title || '', author: (metadata.Artist?.value || 'Nieznany').replace(/<[^>]*>/g, ''),
-          license, licenseUrl: metadata.LicenseUrl?.value || '', source: 'wikimedia', downloaded: false,
+          license, licenseUrl: metadata.LicenseUrl?.value || '', sourceUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(page.title || '')}`, source: 'wikimedia', downloaded: false,
         });
         if (found.length >= 12) break;
       }
@@ -55,7 +55,7 @@ export default function Step4Images({ data, onUpdate }: { data: AppData; onUpdat
       return {
         id: `${Date.now()}-${file.name}`, url: objectUrl, thumbUrl: objectUrl, title: file.name,
         author: 'Użytkownik – uzupełnij autora', license: 'Własne – potwierdź prawa do publikacji',
-        licenseUrl: '', source: 'upload', downloaded: true,
+        licenseUrl: '', sourceUrl: '', source: 'upload', downloaded: true,
       };
     });
     const next = { ...data };
@@ -65,7 +65,7 @@ export default function Step4Images({ data, onUpdate }: { data: AppData; onUpdat
     e.target.value = '';
   };
 
-  const updateImage = (id: string, field: 'author' | 'license' | 'licenseUrl', value: string) => {
+  const updateImage = (id: string, field: 'author' | 'license' | 'licenseUrl' | 'sourceUrl', value: string) => {
     const nextImages = images.map(image => image.id === id ? { ...image, [field]: value } : image);
     setImages(nextImages);
     const next = { ...data };
@@ -124,7 +124,9 @@ export default function Step4Images({ data, onUpdate }: { data: AppData; onUpdat
               <input className="input mb-2 text-sm" value={img.author} onChange={e => updateImage(img.id, 'author', e.target.value)} />
               <label className="label">Licencja / oznaczenie praw</label>
               <input className="input mb-2 text-sm" value={img.license} onChange={e => updateImage(img.id, 'license', e.target.value)} />
-              <label className="label">Link do obiektu lub licencji</label>
+              <label className="label">Bezpośredni link do obiektu</label>
+              <input className="input mb-2 text-sm" value={img.sourceUrl || ''} onChange={e => updateImage(img.id, 'sourceUrl', e.target.value)} placeholder="Link do skanu / karty archiwalnej" />
+              <label className="label">Link do licencji</label>
               <input className="input mb-3 text-sm" value={img.licenseUrl} onChange={e => updateImage(img.id, 'licenseUrl', e.target.value)} placeholder="https://..." />
               <button className="text-xs text-red-400 underline" onClick={() => removeImage(img.id)}>Usuń z projektu</button>
             </article>
