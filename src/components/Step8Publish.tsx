@@ -4,8 +4,8 @@ import type { AppData } from '../types';
 export default function Step8Publish({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
   const [postLink, setPostLink] = useState(data.project.publish?.postLink || '');
   const credits = useMemo(() => [
-    ...data.project.facts.map((fact, index) => `Źródło faktu ${index + 1}: ${fact.sourceUrl}`),
-    ...data.project.images.map((image, index) => `Materiał ${index + 1}: ${image.title} | autor/instytucja: ${image.author} | prawa/licencja: ${image.license} | obiekt/licencja: ${image.licenseUrl || 'uzupełnij link'}`),
+    ...data.project.facts.map((fact, index) => `Źródło faktu ${index + 1}: ${fact.sourceName || 'instytucja niepodana'} | ${fact.sourceUrl}`),
+    ...data.project.images.map((image, index) => `Materiał ${index + 1}: ${image.title} | autor/instytucja: ${image.author} | prawa/licencja: ${image.license} | obiekt: ${image.sourceUrl || 'uzupełnij link'} | licencja: ${image.licenseUrl || 'uzupełnij link'}`),
   ], [data.project.facts, data.project.images]);
 
   const description = [
@@ -44,7 +44,7 @@ export default function Step8Publish({ data, onUpdate }: { data: AppData; onUpda
         <div className="space-y-2">
           {data.project.facts.map((fact, index) => (
             <div key={fact.id} className="flex items-start justify-between gap-3 rounded-lg bg-slate-900 p-3">
-              <div><p className="text-sm">Fakt {index + 1}: {fact.verified ? 'zweryfikowany' : 'wymaga weryfikacji'}</p><a className="text-xs text-cyan-400 underline break-all" href={fact.sourceUrl} target="_blank" rel="noopener noreferrer">{fact.sourceUrl}</a></div>
+              <div><p className="text-sm">Fakt {index + 1}: {fact.verified ? 'zweryfikowany' : 'wymaga weryfikacji'}</p>{fact.sourceName && <p className="text-xs text-slate-400">{fact.sourceName}</p>}<a className="text-xs text-cyan-400 underline break-all" href={fact.sourceUrl} target="_blank" rel="noopener noreferrer">{fact.sourceUrl}</a></div>
               <span className={fact.verified ? 'text-green-400' : 'text-amber-300'}>{fact.verified ? '✓' : '!'}</span>
             </div>
           ))}
@@ -52,6 +52,7 @@ export default function Step8Publish({ data, onUpdate }: { data: AppData; onUpda
             <div key={image.id} className="rounded-lg bg-slate-900 p-3">
               <p className="text-sm font-medium">{image.title}</p>
               <p className="text-xs text-slate-400">Autor: {image.author} · Licencja: {image.license}</p>
+              {image.sourceUrl && <a className="text-xs text-cyan-400 underline break-all block" href={image.sourceUrl} target="_blank" rel="noopener noreferrer">Otwórz oryginalny obiekt ↗</a>}
               {image.licenseUrl && <a className="text-xs text-cyan-400 underline break-all" href={image.licenseUrl} target="_blank" rel="noopener noreferrer">Otwórz kartę obiektu/licencji ↗</a>}
             </div>
           ))}
