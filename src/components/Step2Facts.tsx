@@ -13,6 +13,7 @@ export default function Step2Facts({ data, onUpdate }: { data: AppData; onUpdate
     const fact: FactData = {
       id: Date.now().toString(),
       text: factText.trim(),
+      sourceName: sourceName.trim(),
       sourceUrl: sourceUrl.trim(),
       verified: false,
     };
@@ -78,6 +79,7 @@ export default function Step2Facts({ data, onUpdate }: { data: AppData; onUpdate
                 <span className="step-badge shrink-0">{index + 1}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm leading-relaxed text-slate-200">{fact.text}</p>
+                  {fact.sourceName && <p className="mt-2 text-xs text-slate-400">Źródło: {fact.sourceName}</p>}
                   <a className="mt-2 block break-all text-xs text-cyan-400 underline" href={fact.sourceUrl} target="_blank" rel="noopener noreferrer">{fact.sourceUrl}</a>
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <label className="flex items-center gap-2 text-xs text-slate-400">
