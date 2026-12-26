@@ -45,13 +45,23 @@ function FirstTimeTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData
 
 function ToolsTab() {
   const tools = [
-    { name: 'Instagram', url: 'https://instagram.com/', desc: 'Publikowanie rolek i zdjęć.', type: 'darmowe', cat: 'Społecznościowe' },
-    { name: 'TikTok', url: 'https://tiktok.com/', desc: 'Krótkie wideo i trendy.', type: 'darmowe', cat: 'Społecznościowe' },
-    { name: 'YouTube Studio', url: 'https://studio.youtube.com/', desc: 'Zarządzanie kanałem YouTube.', type: 'darmowe', cat: 'Wideo' },
-    { name: 'Leonardo.ai', url: 'https://leonardo.ai/', desc: 'Generowanie obrazów AI.', type: 'freemium', cat: 'AI' },
-    { name: 'HeyGen', url: 'https://heygen.com/', desc: 'Awatary mówiące AI.', type: 'płatne', cat: 'AI' },
-    { name: 'Kling AI', url: 'https://klingai.com/', desc: 'Generowanie wideo AI.', type: 'płatne', cat: 'AI' },
-    { name: 'Midjourney', url: 'https://midjourney.com/', desc: 'Tworzenie grafik AI.', type: 'płatne', cat: 'AI' },
+    { name: 'POLONA – Biblioteka Narodowa', url: 'https://polona.pl/', desc: 'Fotografie, pocztówki, mapy, grafiki, rękopisy i dawna prasa. Sprawdzaj pole „Prawa” przy każdym obiekcie.', type: 'darmowe', cat: 'Archiwa i źródła' },
+    { name: 'Szukaj w Archiwach', url: 'https://www.szukajwarchiwach.gov.pl/', desc: 'Oficjalny portal archiwów państwowych: skany dokumentów, zdjęcia, opisy zespołów i sygnatury.', type: 'darmowe', cat: 'Archiwa i źródła' },
+    { name: 'Narodowe Archiwum Cyfrowe', url: 'https://www.nac.gov.pl/', desc: 'Fotografie, nagrania i filmy. Zdigitalizowane materiały NAC są udostępniane m.in. w Szukaj w Archiwach.', type: 'darmowe', cat: 'Archiwa i źródła' },
+    { name: 'Wikimedia Commons', url: 'https://commons.wikimedia.org/', desc: 'Źródło uzupełniające. Każdy plik ma własną licencję i warunki atrybucji.', type: 'darmowe', cat: 'Archiwa i źródła' },
+    { name: 'Creative Commons – licencje', url: 'https://creativecommons.org/share-your-work/cclicenses/', desc: 'Oficjalne objaśnienia licencji CC, w tym BY, SA, NC i ND.', type: 'darmowe', cat: 'Prawa i licencje' },
+    { name: 'POLONA – FAQ o prawach', url: 'https://polona2.pl/page/faq', desc: 'Wyjaśnienie oznaczeń praw i zasad ponownego wykorzystania obiektów POLONY.', type: 'darmowe', cat: 'Prawa i licencje' },
+    { name: 'Szukaj w Archiwach – ponowne wykorzystanie', url: 'https://www.szukajwarchiwach.gov.pl/ponowne-wykorzystanie', desc: 'Oficjalne zasady ponownego wykorzystywania kopii cyfrowych, także komercyjnie.', type: 'darmowe', cat: 'Prawa i licencje' },
+    { name: 'Meta Sound Collection', url: 'https://www.facebook.com/sound/collection/', desc: 'Biblioteka dźwięków Meta. Przed użyciem sprawdź warunki dla konkretnej platformy i rodzaju publikacji.', type: 'darmowe', cat: 'Muzyka i montaż' },
+    { name: 'CapCut', url: 'https://www.capcut.com/', desc: 'Montaż pionowych filmów, animacja zdjęć, napisy i eksport wideo. Sprawdzaj licencje użytych zasobów.', type: 'freemium', cat: 'Muzyka i montaż' },
+    { name: 'Meta Business Suite', url: 'https://business.facebook.com/latest/composer', desc: 'Publikowanie, planowanie materiałów i analiza wyników strony.', type: 'darmowe', cat: 'Publikacja i analityka' },
+    { name: 'Instagram', url: 'https://instagram.com/', desc: 'Publikowanie rolek i zdjęć.', type: 'darmowe', cat: 'Publikacja i analityka' },
+    { name: 'TikTok', url: 'https://tiktok.com/', desc: 'Publikowanie krótkich filmów i analiza odbiorców.', type: 'darmowe', cat: 'Publikacja i analityka' },
+    { name: 'YouTube Studio', url: 'https://studio.youtube.com/', desc: 'Zarządzanie kanałem i analizowanie wyników filmów.', type: 'darmowe', cat: 'Publikacja i analityka' },
+    { name: 'ElevenLabs', url: 'https://elevenlabs.io/', desc: 'Synteza mowy i lektor AI. Sprawdź warunki komercyjne wybranego planu.', type: 'freemium', cat: 'Lektor i AI' },
+    { name: 'Gemini', url: 'https://gemini.google.com/app', desc: 'Pomoc w researchu, redakcji i przygotowaniu scenariuszy.', type: 'freemium', cat: 'Lektor i AI' },
+    { name: 'ChatGPT', url: 'https://chatgpt.com/', desc: 'Pomoc w opracowaniu scenariuszy, researchu i planów publikacji.', type: 'freemium', cat: 'Lektor i AI' },
+    { name: 'Claude', url: 'https://claude.ai/', desc: 'Pomoc w redakcji, analizie materiałów i scenariuszach.', type: 'freemium', cat: 'Lektor i AI' },
   ];
   const typeLabel = (t: string) => t === 'darmowe' ? 'Darmowe' : t === 'płatne' ? 'Płatne' : 'Darmowe / płatne';
   return (
