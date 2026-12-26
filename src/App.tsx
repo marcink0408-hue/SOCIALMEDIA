@@ -67,16 +67,23 @@ function ToolsTab() {
   return (
     <section className="flex-1 overflow-y-auto p-4">
       <h2 className="text-2xl font-bold mb-6">Wszystkie strony i narzędzia</h2>
-      <div className="space-y-3">
-        {tools.map((t) => (
-          <div key={t.name} className="card flex items-center justify-between">
-            <div>
-              <h3 className="text-lg font-semibold">{t.name}</h3>
-              <p className="text-sm text-slate-400">{t.desc}</p>
-              <p className="text-xs text-slate-500 mt-1">{t.cat} · {typeLabel(t.type)}</p>
+      <div className="space-y-6">
+        {[...new Set(tools.map(t => t.cat))].map(category => (
+          <section key={category}>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-cyan-300 mb-3">{category}</h3>
+            <div className="grid gap-3 md:grid-cols-2">
+              {tools.filter(t => t.cat === category).map(t => (
+                <article key={t.name} className="card flex flex-col justify-between gap-4">
+                  <div>
+                    <h4 className="text-base font-semibold">{t.name}</h4>
+                    <p className="text-sm text-slate-400 mt-2">{t.desc}</p>
+                    <p className="text-xs text-slate-500 mt-2">{typeLabel(t.type)}</p>
+                  </div>
+                  <a href={t.url} target="_blank" rel="noopener noreferrer" className="open-tab-btn justify-center">Otwórz źródło / narzędzie ↗</a>
+                </article>
+              ))}
             </div>
-            <a href={t.url} target="_blank" rel="noopener noreferrer" className="open-tab-btn">Otwórz</a>
-          </div>
+          </section>
         ))}
       </div>
     </section>
