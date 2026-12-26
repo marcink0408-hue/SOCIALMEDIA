@@ -16,10 +16,11 @@ export default function Step3Scenario({ data, onUpdate }: { data: AppData; onUpd
   const openTab = (url: string, service: 'gemini'|'chatgpt'|'claude') => {
     window.open(url, '_blank');
     const next = { ...data };
-    const sc = next.project.scenario || { id: '', prompt: '', aiResponse: '', wordCount: 0, status: 'good', aiService: 'copy' as const };
+    const sc = next.project.scenario || { id: '', prompt: '', aiResponse: '', wordCount: 0, status: 'good', aiService: 'copy' as const, model: '' };
     sc.aiService = service;
     sc.prompt = prompt;
-    next.project.scenario = sc;
+    sc.model = '';
+    next.project.scenario = sc as any;
     onUpdate(next);
   };
 
@@ -41,11 +42,12 @@ export default function Step3Scenario({ data, onUpdate }: { data: AppData; onUpd
         <textarea className="input h-32 font-mono text-sm" value={aiResponse} onChange={e => {
           setAiResponse(e.target.value);
           const next = { ...data };
-          const sc = next.project.scenario || { id: '', prompt: '', aiResponse: '', wordCount: 0, status: 'good', aiService: 'copy' as const };
+          const sc = next.project.scenario || { id: '', prompt: '', aiResponse: '', wordCount: 0, status: 'good', aiService: 'copy' as const, model: '' };
           sc.aiResponse = e.target.value;
           sc.wordCount = e.target.value.split(/\s+/).filter(Boolean).length;
           sc.status = status;
-          next.project.scenario = sc;
+          sc.model = sc.model || '';
+          next.project.scenario = sc as any;
           onUpdate(next);
         }} placeholder="Wklej tutaj scenariusz z Gemini/ChatGPT/Claude…" />
         <div className="mt-2 flex justify-between">

@@ -1,10 +1,11 @@
-import type { AppData } from './types';
+import type { AppData, GeminiModel } from './types';
 
 const STORAGE_KEY = 'social_studio_v1';
 
 export const defaultData: AppData = {
   version: '1.0.0',
   updatedAt: new Date().toISOString(),
+  started: false,
   user: {
     name: '',
     email: '',
@@ -31,6 +32,8 @@ export const defaultData: AppData = {
     firebaseUrl: '',
     useFirebase: false,
     showRegulamin: true,
+    geminiModels: [],
+    selectedModel: '',
   },
   results: [],
   plan: [],
@@ -52,6 +55,7 @@ export function loadData(): AppData {
 export function saveData(data: AppData): void {
   data.updatedAt = new Date().toISOString();
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  syncToFirebase(data);
 }
 
 export function exportJSON(): string {
@@ -68,6 +72,98 @@ export function importJSON(json: string): boolean {
   } catch {
     return false;
   }
+}
+
+// ---------- Firebase RTDB ----------
+
+function getFirebaseUrl(data: AppData): string | null {
+  if (!data.settings.useFirebase || !data.settings.firebaseUrl) return null;
+  return data.settings.firebaseUrl.replace(/\/$/, '');
+}
+
+export async function syncToFirebase(data: AppData): Promise<void> {
+  const baseUrl = getFirebaseUrl(data);
+  if (!baseUrl) return;
+
+  try {
+    const res = await fetch(`${baseUrl}/social_media.json`);
+    if (!res.ok) return;
+    const remote = (await res.json()) as { updatedAt?: string; [key: string]: any } | null;
+
+    let merged = { ...data };
+    if (remote && remote.updatedAt && remote.updatedAt > data.updatedAt) {
+      merged = { ...remote, ...data, updatedAt: data.updatedAt };
+    }
+
+    const putRes = await fetch(`${baseUrl}/social_media.json`, {
+      method: 'PUT',
+      body: JSON.stringify(merged),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (!putRes.ok) throw new Error('Firebase PUT failed');
+  } catch {
+    // Błąd Firebase – dane pozostają w localStorage
+  }
+}
+
+export async function loadFromFirebase(data: AppData): Promise<AppData | null> {
+  const baseUrl = getFirebaseUrl(data);
+  if (!baseUrl) return null;
+
+  try {
+    const res = await fetch(`${baseUrl}/social_media.json`);
+    if (!res.ok) return null;
+    const remote = (await res.json()) as AppData | null;
+    if (!remote || !remote.version) return null;
+    return remote;
+  } catch {
+    return null;
+  }
+}
+
+// ---------- Gemini API helpers ----------
+
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+export async function fetchGeminiModels(apiKey: string): Promise<GeminiModel[]> {
+  if (!apiKey) return [];
+  try {
+    const res = await fetch(`${GEMINI_API_BASE}/models?key=${encodeURIComponent(apiKey)}`);
+    if (!res.ok) return [];
+    const json = await res.json();
+    const models: GeminiModel[] = (json.models || []).map((m: any) => ({
+      name: m.name || '',
+      displayName: m.displayName || m.name || '',
+      isFlash: /flash/i.test(m.name || ''),
+    }));
+    const flash = models.find(m => m.isFlash);
+    if (flash) models.sort((a, b) => (a.isFlash === b.isFlash ? 0 : a.isFlash ? -1 : 1));
+    return models;
+  } catch {
+    return [];
+  }
+}
+
+export async function generateWithGemini(apiKey: string, modelName: string, prompt: string): Promise<string> {
+  if (!apiKey) throw new Error('Brak klucza Gemini API');
+  const model = modelName || 'gemini-1.5-flash';
+  const url = `${GEMINI_API_BASE}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 800 },
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini API błąd ${res.status}: ${errText}`);
+  }
+  const json = await res.json();
+  const text = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  if (!text) throw new Error('Brak odpowiedzi z Gemini');
+  return text;
 }
 
 // ---------- IndexedDB for files ----------

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { AppData } from './types';
-import { loadData, saveData, exportJSON, importJSON } from './storage';
+import { loadData, saveData, exportJSON, importJSON, loadFromFirebase } from './storage';
 import Kreator from './components/Kreator';
 
 function FirstTimeTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
@@ -14,6 +14,7 @@ function FirstTimeTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData
   return (
     <section className="flex-1 overflow-y-auto p-4">
       <h2 className="text-2xl font-bold mb-6">Pierwszy raz – lista kontrolna</h2>
+      <p className="text-sm text-slate-400 mb-6">Uzupełnij te kroki przed pierwszą publikacją. Każdy przycisk otwiera stronę w nowej karcie.</p>
       {items.map((it) => (
         <div key={it.id} className="card mb-4 flex items-center justify-between">
           <div>
@@ -265,10 +266,28 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
 export default function App() {
   const [data, setData] = useState<AppData>(loadData);
   const [activeTab, setActiveTab] = useState<'kreator'|'pierwszy'|'narzedzia'|'wyniki'|'zarobki'|'plan'|'ustawienia'>('kreator');
+  const [startupLoading, setStartupLoading] = useState(true);
 
   useEffect(() => {
     saveData(data);
   }, [data]);
+
+  useEffect(() => {
+    const initFirebase = async () => {
+      if (data.settings.useFirebase && data.settings.firebaseUrl) {
+        try {
+          const remote = await loadFromFirebase(data);
+          if (remote && remote.updatedAt && remote.updatedAt > data.updatedAt) {
+            setData(remote);
+          }
+        } catch {
+          // ignored – zostawiamy localStorage
+        }
+      }
+      setStartupLoading(false);
+    };
+    initFirebase();
+  }, []);
 
   const tabs = [
     { id: 'kreator', label: 'Kreator roli' },
@@ -279,6 +298,36 @@ export default function App() {
     { id: 'plan', label: 'Plan' },
     { id: 'ustawienia', label: 'Ustawienia' },
   ];
+
+  if (startupLoading) {
+    return (
+      <div className="min-h-svh flex flex-col items-center justify-center bg-slate-900">
+        <div className="text-cyan-500 animate-spin text-lg font-bold">Ładowanie…</div>
+      </div>
+    );
+  }
+
+  if (!data.started) {
+    return (
+      <div className="min-h-svh flex flex-col items-center justify-center bg-slate-900 p-6">
+        <div className="max-w-xl w-full text-center space-y-8">
+          <div className="w-16 h-16 bg-cyan-500 rounded-2xl flex items-center justify-center text-white font-bold text-2xl mx-auto">SS</div>
+          <h1 className="text-3xl font-bold text-white">Social Studio</h1>
+          <p className="text-slate-400 text-lg">
+            Przejdź od szukania tematu do opublikowanej rolki w jednym przebiegu. Bez pytań, bez etapów testowych. Twoje dane zostaną zachowane.
+          </p>
+          <div className="bg-slate-800 border border-slate-700 rounded-2xl p-8">
+            <h2 className="text-xl font-bold mb-4">Gotowy do startu?</h2>
+            <p className="text-sm text-slate-400 mb-6">Kliknij „Zacznij”, a pierwszy krok to wybór miasta i tematu z polskiej Wikipedii.</p>
+            <button className="btn-primary w-full py-6 text-xl" onClick={() => {
+              const next = { ...data, started: true };
+              setData(next);
+            }}>Zacznij</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-svh flex flex-col">
@@ -293,9 +342,7 @@ export default function App() {
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id as typeof activeTab)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                  activeTab === t.id ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-500/30' : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${activeTab === t.id ? 'bg-cyan-600 text-white shadow-lg shadow-cyan-500/30' : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'}`}
               >
                 {t.label}
               </button>

@@ -1,6 +1,7 @@
 export interface AppData {
   version: string;
   updatedAt: string;
+  started: boolean;
   user: UserProfile;
   project: ProjectState;
   settings: Settings;
@@ -57,6 +58,7 @@ export interface ScenarioData {
   aiService: 'gemini' | 'chatgpt' | 'claude' | 'copy';
   wordCount: number;
   status: 'too_short' | 'good' | 'too_long';
+  model: string;
 }
 
 export interface ImageData {
@@ -123,6 +125,14 @@ export interface Settings {
   firebaseUrl: string;
   useFirebase: boolean;
   showRegulamin: boolean;
+  geminiModels: GeminiModel[];
+  selectedModel: string;
+}
+
+export interface GeminiModel {
+  name: string;
+  displayName: string;
+  isFlash: boolean;
 }
 
 export interface ResultEntry {
