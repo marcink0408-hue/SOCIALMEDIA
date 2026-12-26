@@ -30,7 +30,7 @@ TON: ${tone}.
 OTWARCIE: ${hook}.
 
 FAKTY, NA KTÓRYCH WOLNO OPRZEĆ NARRACJĘ:
-${facts.map((f, i) => `${i + 1}. ${f.text}\nŹródło: ${f.sourceUrl}`).join('\n\n') || 'Brak zapisanych faktów – nie wymyślaj informacji.'}
+${facts.map((f, i) => `${i + 1}. ${f.text}\nInstytucja: ${f.sourceName || 'niepodana'}\nŹródło: ${f.sourceUrl}`).join('\n\n') || 'Brak zapisanych faktów – nie wymyślaj informacji.'}
 
 ZASADY:
 - Zacznij mocnym, konkretnym otwarciem w pierwszych 2 sekundach.
