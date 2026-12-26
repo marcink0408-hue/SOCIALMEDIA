@@ -307,28 +307,6 @@ export default function App() {
     );
   }
 
-  if (!data.started) {
-    return (
-      <div className="min-h-svh flex flex-col items-center justify-center bg-black p-6">
-        <div className="max-w-xl w-full text-center space-y-8">
-          <div className="w-16 h-16 bg-cyan-500 rounded-2xl flex items-center justify-center text-white font-bold text-2xl mx-auto">SS</div>
-          <h1 className="text-3xl font-bold text-white">Social Studio</h1>
-          <p className="text-slate-400 text-lg">
-            Przejdź od szukania tematu do opublikowanej rolki w jednym przebiegu. Bez pytań, bez etapów testowych. Twoje dane zostaną zachowane.
-          </p>
-          <div className="bg-neutral-950 border border-neutral-800 rounded-2xl p-8 shadow-2xl">
-            <h2 className="text-xl font-bold mb-4">Gotowy do startu?</h2>
-            <p className="text-sm text-slate-400 mb-6">Kliknij „Zacznij”, a pierwszy krok to wybór miasta i tematu z polskiej Wikipedii.</p>
-            <button className="btn-primary w-full py-6 text-xl" onClick={() => {
-              const next = { ...data, started: true };
-              setData(next);
-            }}>Zacznij</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="min-h-svh flex flex-col">
       <header className="bg-slate-900/80 border-b border-slate-700 sticky top-0 z-50 backdrop-blur">
