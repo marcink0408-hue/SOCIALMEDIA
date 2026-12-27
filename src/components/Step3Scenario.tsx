@@ -55,7 +55,7 @@ ZASADY:
     onUpdate(next);
   };
 
-  const openTab = (url: string, service: 'gemini'|'chatgpt'|'claude') => {
+  const openTab = (url: string, service: 'openrouter'|'chatgpt'|'claude') => {
     window.open(url, '_blank', 'noopener,noreferrer');
     const next = { ...data };
     const sc = next.project.scenario || { prompt: '', aiResponse, wordCount, status: 'good' as const, aiService: 'copy' as const, model: '', title: '', description: '', hashtags: [] };
@@ -95,7 +95,7 @@ ZASADY:
           <pre className="whitespace-pre-wrap text-xs leading-relaxed text-slate-300 font-sans">{prompt}</pre>
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
-          <button className="open-tab-btn justify-center" onClick={() => openTab('https://gemini.google.com/app', 'gemini')}>Otwórz Gemini ↗</button>
+          <button className="open-tab-btn justify-center" onClick={() => openTab('https://openrouter.ai/', 'openrouter')}>Otwórz OpenRouter ↗</button>
           <button className="open-tab-btn justify-center" onClick={() => openTab('https://chatgpt.com/', 'chatgpt')}>Otwórz ChatGPT ↗</button>
           <button className="open-tab-btn justify-center" onClick={() => openTab('https://claude.ai/', 'claude')}>Otwórz Claude ↗</button>
         </div>

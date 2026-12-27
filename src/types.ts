@@ -71,7 +71,7 @@ export interface FactData {
 export interface ScenarioData {
   prompt: string;
   aiResponse: string;
-  aiService: 'gemini' | 'chatgpt' | 'claude' | 'copy';
+  aiService: 'openrouter' | 'chatgpt' | 'claude' | 'copy';
   wordCount: number;
   status: 'too_short' | 'good' | 'too_long';
   model: string;
@@ -96,7 +96,7 @@ export interface ImageData {
 
 export interface VoiceData {
   id: string;
-  method: 'gemini' | 'elevenlabs' | 'record';
+  method: 'openrouter' | 'elevenlabs' | 'record';
   audioUrl: string | null;
   duration: number;
   text: string;
@@ -144,18 +144,10 @@ export interface PublishData {
 }
 
 export interface Settings {
-  geminiApiKey: string;
+  openrouterApiKey: string;
   firebaseUrl: string;
   useFirebase: boolean;
   showRegulamin: boolean;
-  geminiModels: GeminiModel[];
-  selectedModel: string;
-}
-
-export interface GeminiModel {
-  name: string;
-  displayName: string;
-  isFlash: boolean;
 }
 
 export interface ResultEntry {

@@ -40,7 +40,7 @@ const automationReducer = (state: AppData, action: { type: string; payload: any 
       next.project = { ...next.project, scenario: {
         prompt: '',
         aiResponse: action.payload.aiResponse,
-        aiService: 'gemini',
+        aiService: 'openrouter',
         wordCount: action.payload.wordCount,
         status: 'good',
         model: action.payload.model,
@@ -283,13 +283,13 @@ function PlanTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => 
 }
 
 function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
-  const [apiKey, setApiKey] = useState(data.settings.geminiApiKey);
+  const [apiKey, setApiKey] = useState(data.settings.openrouterApiKey);
   const [firebaseUrl, setFirebaseUrl] = useState(data.settings.firebaseUrl);
   const [useFirebase, setUseFirebase] = useState(data.settings.useFirebase);
 
   const save = () => {
     const next = { ...data };
-    next.settings = { ...next.settings, geminiApiKey: apiKey, firebaseUrl, useFirebase };
+    next.settings = { ...next.settings, openrouterApiKey: apiKey, firebaseUrl, useFirebase };
     onUpdate(next);
   };
 
@@ -312,7 +312,7 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
       if (ok) {
         const next = loadData();
         onUpdate(next);
-        setApiKey(next.settings.geminiApiKey);
+        setApiKey(next.settings.openrouterApiKey);
         setFirebaseUrl(next.settings.firebaseUrl);
         setUseFirebase(next.settings.useFirebase);
         alert('Zaimportowano dane.');
@@ -327,11 +327,10 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
     <section className="flex-1 overflow-y-auto p-4">
       <h2 className="text-2xl font-bold mb-6">Ustawienia</h2>
       <div className="card mb-6">
-        <h3 className="text-lg font-semibold mb-2">Klucz Gemini API (opcjonalnie)</h3>
-        <p className="text-sm text-slate-400 mb-3">Wpisz klucz z https://aistudio.google.com/apikey. Klucz zapisywany tylko w localStorage.</p>
-        <input className="input mb-3" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="AIza..." type="password" />
+        <h3 className="text-lg font-semibold mb-2">Klucz OpenRouter API (opcjonalnie)</h3>
+        <p className="text-sm text-slate-400 mb-3">Wpisz klucz z https://openrouter.ai/keys. Klucz zapisywany tylko w localStorage.</p>
+        <input className="input mb-3" value={apiKey} onChange={e => setApiKey(e.target.value)} placeholder="sk-or-..." type="password" />
         <button className="btn-primary" onClick={save}>Zapisz klucz</button>
-        <p className="text-xs text-amber-400 mt-3">⚠ Regulamin Google wymaga płatnych usług dla aplikacji udostępnianych użytkownikom w UE.</p>
       </div>
       <div className="card mb-6">
         <h3 className="text-lg font-semibold mb-2">Firebase RTDB (opcjonalnie)</h3>

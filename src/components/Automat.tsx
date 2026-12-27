@@ -211,7 +211,7 @@ function CinematicMode({ project }: any) {
 }
 
 function SettingsForm({ dispatch, settings }: any) {
-  const [apiKey, setApiKey] = useState(settings.geminiApiKey);
+  const [apiKey, setApiKey] = useState(settings.openrouterApiKey);
   const [showKey, setShowKey] = useState(false);
   const [firebaseUrl, setFirebaseUrl] = useState(settings.firebaseUrl);
   const [useFirebase, setUseFirebase] = useState(settings.useFirebase);
@@ -222,17 +222,17 @@ function SettingsForm({ dispatch, settings }: any) {
 
   const saveSettings = () => {
     const next = { ...state };
-    next.settings = { ...next.settings, geminiApiKey: apiKey, firebaseUrl, useFirebase };
+    next.settings = { ...next.settings, openrouterApiKey: apiKey, firebaseUrl, useFirebase };
     dispatch({ type: 'SET_DATA', payload: next });
     setStatus('success');
-    setStatusMsg('Klucz Gemini API zapisany w localStorage.');
+    setStatusMsg('Klucz OpenRouter API zapisany w localStorage.');
     setTimeout(() => setStatus('idle'), 3000);
   };
 
   const deleteKey = () => {
     setApiKey('');
     const next = { ...state };
-    next.settings = { ...next.settings, geminiApiKey: '' };
+    next.settings = { ...next.settings, openrouterApiKey: '' };
     dispatch({ type: 'SET_DATA', payload: next });
     setStatus('success');
     setStatusMsg('Klucz usunięty.');
@@ -246,15 +246,38 @@ function SettingsForm({ dispatch, settings }: any) {
       return;
     }
     setStatus('checking');
-    setStatusMsg('Sprawdzanie połączenia z Gemini…');
+    setStatusMsg('Sprawdzanie połączenia z OpenRouter…');
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-      if (res.ok) {
+      const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model: 'openrouter/free',
+          messages: [{ role: 'user', content: 'test' }],
+          max_tokens: 1,
+        }),
+      });
+      if (res.status === 401) {
+        setStatus('error');
+        setStatusMsg('Nieprawidłowy klucz OpenRouter (401)');
+      } else if (res.status === 402) {
+        setStatus('error');
+        setStatusMsg('Problem z limitem lub płatnościami (402)');
+      } else if (res.status === 429) {
+        setStatus('error');
+        setStatusMsg('Ograniczenie liczby zapytań (429)');
+      } else if (res.status === 400) {
+        setStatus('error');
+        setStatusMsg('Nieprawidłowe żądanie lub model (400)');
+      } else if (res.ok) {
         setStatus('success');
-        setStatusMsg('Połączenie z Gemini OK.');
+        setStatusMsg('Połączenie z OpenRouter OK.');
       } else {
         setStatus('error');
-        setStatusMsg(`Błąd API (${res.status}). Sprawdź klucz.`);
+        setStatusMsg(`Błąd API OpenRouter (${res.status})`);
       }
     } catch {
       setStatus('error');
@@ -266,15 +289,15 @@ function SettingsForm({ dispatch, settings }: any) {
   return (
     <div className="space-y-6">
       <div className="card">
-        <h3 className="text-lg font-bold text-white mb-3">Klucz Gemini API</h3>
-        <p className="text-xs text-slate-400 mb-3">Klucz z https://aistudio.google.com/apikey. Przechowywany tylko w localStorage.</p>
+        <h3 className="text-lg font-bold text-white mb-3">Klucz OpenRouter API</h3>
+        <p className="text-xs text-slate-400 mb-3">Klucz z https://openrouter.ai/keys. Klucz jest przechowywany lokalnie w przeglądarce.</p>
         <div className="relative">
           <input
             type={showKey ? 'text' : 'password'}
             className="input pr-12"
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
-            placeholder="AIza..."
+            placeholder="sk-or-..."
           />
           <button
             type="button"
@@ -295,11 +318,12 @@ function SettingsForm({ dispatch, settings }: any) {
             {statusMsg}
           </div>
         )}
-        <p className="text-xs text-amber-400 mt-3">⚠ Regulamin Google wymaga płatnych usług dla aplikacji udostępnianych użytkownikom w EU.</p>
+        <p className="text-xs text-slate-400 mt-3">Model: <span className="text-cyan-400 font-mono">openrouter/free</span></p>
+        <p className="text-xs text-slate-500">Uwaga: aplikacja działa po stronie przeglądarki. Klucz API jest przechowywany lokalnie w localStorage Twojej przeglądarki, nie na serwerze.</p>
       </div>
       <div className="card">
         <h3 className="text-lg font-bold text-white mb-3">Firebase RTDB (opcjonalnie)</h3>
-        <p className="text-xs text-slate-400 mb-3">Zapis tylko pod /social_media/projects/&lt;nazwa&gt;. Klucz Gemini nigdy nie jest eksportowany ani wysyłany do Firebase.</p>
+        <p className="text-xs text-slate-400 mb-3">Zapis tylko pod /social_media/projects/&lt;nazwa&gt;. Klucz OpenRouter nigdy nie jest eksportowany ani wysyłany do Firebase.</p>
         <input
           type="text"
           className="input mb-3"
@@ -318,7 +342,6 @@ function SettingsForm({ dispatch, settings }: any) {
         </label>
         <button className="btn-secondary" onClick={saveSettings}>Zapisz ustawienia Firebase</button>
       </div>
-      <p className="text-xs text-slate-500">Uwaga: aplikacja działa po stronie przeglądarki. Klucz API jest przechowywany lokalnie w localStorage Twojej przeglądarki, nie na serwerze.</p>
     </div>
   );
 }

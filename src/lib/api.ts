@@ -80,78 +80,60 @@ export async function searchWikimediaImages(query: string, limit: number = 6): P
   return found;
 }
 
-// ---------- Gemini API helpers ----------
+// ---------- OpenRouter API helpers ----------
 
-const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const OPENROUTER_API_BASE = 'https://openrouter.ai/api/v1';
 
-export function normalizeModelName(name: string): string {
-  return name.startsWith('models/') ? name : `models/${name}`;
+export async function generateWithOpenRouter(apiKey: string, prompt: string, model: string = 'openrouter/free'): Promise<string> {
+  if (!apiKey) throw new Error('Brak klucza OpenRouter API');
+  const res = await fetch(`${OPENROUTER_API_BASE}/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+
+  if (res.status === 401) throw new Error('Nieprawidłowy klucz OpenRouter API (401)');
+  if (res.status === 402) throw new Error('Problem z limitem lub płatnościami OpenRouter (402)');
+  if (res.status === 429) throw new Error('Ograniczenie liczby zapytań OpenRouter (429)');
+  if (res.status === 400) throw new Error('Nieprawidłowe żądanie lub model OpenRouter (400)');
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`OpenRouter API błąd ${res.status}: ${errText}`);
+  }
+  const json = await res.json();
+  return json.choices?.[0]?.message?.content || '';
 }
 
-export async function fetchGeminiModels(apiKey: string): Promise<Array<{ name: string; displayName: string; isFlash: boolean }>> {
-  if (!apiKey) return [];
+export async function checkOpenRouterConnection(apiKey: string): Promise<{ ok: boolean; message: string }> {
+  if (!apiKey.trim()) return { ok: false, message: 'Wpisz klucz przed sprawdzeniem połączenia.' };
   try {
-    const res = await fetch(`${GEMINI_API_BASE}/models?key=${encodeURIComponent(apiKey)}`);
-    if (!res.ok) return [];
-    const json = await res.json();
-    const models = (json.models || []).map((m: any) => {
-      const n = m.name || '';
-      return {
-        name: n.startsWith('models/') ? n : `models/${n}`,
-        displayName: m.displayName || n,
-        isFlash: /flash/i.test(n),
-      };
+    const res = await fetch(`${OPENROUTER_API_BASE}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'openrouter/free',
+        messages: [{ role: 'user', content: 'test' }],
+        max_tokens: 1,
+      }),
     });
-    return models.filter((m: { name: string }) => !m.name.includes('gemini-1.5-flash'));
+    if (res.status === 401) return { ok: false, message: 'Nieprawidłowy klucz OpenRouter (401)' };
+    if (res.status === 402) return { ok: false, message: 'Problem z limitem lub płatnościami (402)' };
+    if (res.status === 429) return { ok: false, message: 'Ograniczenie liczby zapytań (429)' };
+    if (res.status === 400) return { ok: false, message: 'Nieprawidłowe żądanie lub model (400)' };
+    if (!res.ok) return { ok: false, message: `Błąd API OpenRouter (${res.status})` };
+    return { ok: true, message: 'Połączenie z OpenRouter OK.' };
   } catch {
-    return [];
+    return { ok: false, message: 'Brak połączenia z siecią.' };
   }
-}
-
-export async function generateWithGemini(apiKey: string, modelName: string, prompt: string): Promise<string> {
-  if (!apiKey) throw new Error('Brak klucza Gemini API');
-  const model = normalizeModelName(modelName);
-  const res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.7, maxOutputTokens: 2000 },
-    }),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini API błąd ${res.status}: ${errText}`);
-  }
-  const json = await res.json();
-  return json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-}
-
-export async function generateTtsWithGemini(apiKey: string, modelName: string, text: string): Promise<{ audioData: ArrayBuffer; mimeType: string }> {
-  if (!apiKey) throw new Error('Brak klucza Gemini API');
-  const model = normalizeModelName(modelName);
-  const res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text }] }],
-      generationConfig: { temperature: 0.7 },
-    }),
-  });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini TTS błąd ${res.status}: ${errText}`);
-  }
-  const json = await res.json();
-  const inlineData = json.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-  if (!inlineData) throw new Error('Brak danych audio z Gemini TTS');
-  const bin = atob(inlineData.data);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return {
-    audioData: bytes.buffer,
-    mimeType: inlineData.mimeType || 'audio/L16;rate=24000',
-  };
 }
 
 export function pcmToWav(pcmData: ArrayBuffer, sampleRate: number = 24000, channels: number = 1, bitDepth: number = 16): ArrayBuffer {
