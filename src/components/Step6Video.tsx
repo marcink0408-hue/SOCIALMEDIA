@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppData, ImageData, VideoData } from '../types';
 import { getFileBlob, saveFile } from '../storage';
+import { getDefaultMusicRecommendation } from '../config/monetizationRules';
 
 // Wspólna funkcja ładowania obrazu do Canvas.
 // Rozpoznaje lokalny identyfikator zasobu (fileId), pobiera Blob z IndexedDB,
@@ -39,6 +40,9 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [unavailableImages, setUnavailableImages] = useState<string[]>([]);
+  const [musicRec, setMusicRec] = useState<any>(data.project.video?.musicRecommendation || null);
+  const [musicImported, setMusicImported] = useState<boolean>(!!data.project.video?.musicFileId);
+  const [musicFile, setMusicFile] = useState<File | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const activeUrls = useRef<Set<string>>(new Set());
 
@@ -93,8 +97,9 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
     canvasUrl: null,
     videoUrl: null,
     duration: voice?.duration || 0,
-    musicFile: null,
-    musicLicense: '',
+    musicFileId: data.project.video?.musicFileId || null,
+    musicLicense: data.project.video?.musicLicense || '',
+    musicRecommendation: data.project.video?.musicRecommendation || undefined,
     kenBurns: true,
     captions: true,
     titleCard: true,
@@ -103,6 +108,23 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
     format: availableFormats[0],
     approved: false,
   });
+
+  // Inicjalizuj rekomendację muzyczną na podstawie tematu przy wejściu do kroku 6
+  useEffect(() => {
+    if (!musicRec && data.project.topic) {
+      const rec = getDefaultMusicRecommendation(
+        data.project.topic.selectedProposal?.title || '',
+        data.project.topic.topicDescription || '',
+        voice?.duration || 45
+      );
+      setMusicRec(rec);
+      const next = { ...data };
+      const vid = next.project.video || newVideoRecord();
+      vid.musicRecommendation = rec;
+      next.project.video = vid;
+      onUpdate(next);
+    }
+  }, [data, voice, musicRec, onUpdate, newVideoRecord]);
 
   const makeVideo = useCallback(async () => {
     if (abortRef.current?.signal.aborted) return;
@@ -295,6 +317,77 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
           <img src={canvasUrl} className="w-full max-h-[600px] object-contain rounded-xl bg-black" alt="Podgląd roli" />
         </div>
       )}
+
+      {/* Meta Sound Collection – rekomendacja muzyki */}
+      <div className="card">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-lg font-semibold">Muzyka i dźwięk (Meta Sound Collection)</h3>
+          <span className={musicImported ? 'text-green-400' : 'text-amber-400'}>
+            {musicImported ? '✓ Zaimportowano' : '⚠ Nie zaimportowano'}
+          </span>
+        </div>
+        {musicRec ? (
+          <div className="space-y-3">
+            <div className="rounded-lg bg-slate-900/50 p-4 border border-slate-700">
+              <p className="text-xs text-slate-400 mb-2"><span className="font-semibold">Gatunek:</span> {musicRec.genre}</p>
+              <p className="text-xs text-slate-400 mb-2"><span className="font-semibold">Nastrój:</span> {musicRec.mood}</p>
+              <p className="text-xs text-slate-400 mb-2"><span className="font-semibold">Tempo:</span> {musicRec.tempo}</p>
+              <p className="text-xs text-slate-400 mb-2"><span className="font-semibold">Sugerowana długość:</span> ~{musicRec.suggestedDuration}s</p>
+              <p className="text-xs text-slate-400 mb-2"><span className="font-semibold">Uzasadnienie:</span> {musicRec.justification}</p>
+              <p className="text-xs text-slate-400 mb-2"><span className="font-semibold">Słowa kluczowe do wyszukiwania:</span> {musicRec.keywords.join(', ')}</p>
+              <p className="text-xs text-slate-400 mb-3"><span className="font-semibold">Licencja:</span> {musicRec.license}</p>
+              <a href={musicRec.soundCollectionUrl} target="_blank" rel="noopener noreferrer" className="btn-outline w-full text-xs py-1.5">
+                Otwórz Meta Sound Collection ↗
+              </a>
+            </div>
+            {!musicImported && (
+              <div>
+                <label className="label text-xs">Importuj pobrany plik audio (z Sound Collection):</label>
+                <input type="file" accept="audio/*" onChange={e => {
+                  const f = e.target.files?.[0] || null;
+                  setMusicFile(f);
+                  if (f) {
+                    const id = `audio-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+                    setMusicImported(true);
+                    const next = { ...data };
+                    const vid = next.project.video || newVideoRecord();
+                    vid.musicFileId = id;
+                    vid.musicLicense = 'sound_collection_royalty_free';
+                    if (musicRec) vid.musicRecommendation = { ...musicRec, imported: true, fileId: id };
+                    next.project.video = vid;
+                    onUpdate(next);
+                  }
+                }} className="input w-full mb-2" />
+                <button className="btn-primary w-full" onClick={() => {
+                  if (musicFile) {
+                    const id = `audio-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+                    saveFile(id, musicFile, { name: musicFile.name, type: musicFile.type, kind: 'audio', size: musicFile.size }).then(() => {
+                      setMusicImported(true);
+                      const next = { ...data };
+                      const vid = next.project.video || newVideoRecord();
+                      vid.musicFileId = id;
+                      vid.musicLicense = 'sound_collection_royalty_free';
+                      if (musicRec) vid.musicRecommendation = { ...musicRec, imported: true, fileId: id };
+                      next.project.video = vid;
+                      onUpdate(next);
+                    });
+                  }
+                }} disabled={!musicFile}>
+                  Zapisz plik audio w IndexedDB
+                </button>
+                <p className="text-xs text-slate-500 mt-2">Plik audio zapisywany tylko w IndexedDB (nie w localStorage). Nie zapisujemy kluczy ani sekretów.</p>
+              </div>
+            )}
+            {musicImported && (
+              <div className="bg-green-900/20 border border-green-700 rounded-xl p-3">
+                <p className="text-sm text-green-200">✓ Plik audio zaimportowany. Muzyka zostanie dodana do ścieżki dźwiękowej rolki.</p>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-slate-400">Rekomendacja muzyki jest przygotowywana…</p>
+        )}
+      </div>
 
       <div className="card">
         <h3 className="text-lg font-semibold mb-3">Eksport</h3>

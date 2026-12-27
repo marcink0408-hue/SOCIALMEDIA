@@ -27,6 +27,7 @@ export const defaultData: AppData = {
     video: null,
     control: null,
     publish: null,
+    monetization: null,
   },
   settings: {
     openrouterApiKey: '',

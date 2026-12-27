@@ -1,5 +1,6 @@
 import { useState, useEffect, useReducer, useRef, useContext, createContext } from 'react';
 import type { AppData, ResearchState } from './types';
+import { getDefaultMonetizationReport } from './config/monetizationRules';
 import { loadData, saveData, exportJSON, importJSON, loadFromFirebase, migrateStoredData, rehydrateUrls } from './storage';
 import Kreator from './components/Kreator';
 import Automat from './components/Automat';
@@ -97,6 +98,35 @@ const automationReducer = (state: AppData, action: { type: string; payload: any 
         return next;
       }
       return state;
+    case 'SET_MONETIZATION_REPORT':
+      return { ...state, project: { ...state.project, monetization: action.payload }, updatedAt: new Date().toISOString() };
+    case 'SET_MUSIC_RECOMMENDATION':
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          monetization: state.project.monetization
+            ? { ...state.project.monetization, musicRecommendation: action.payload }
+            : getDefaultMonetizationReport(),
+        },
+        updatedAt: new Date().toISOString(),
+      };
+    case 'SET_MUSIC_IMPORTED':
+      return {
+        ...state,
+        project: {
+          ...state.project,
+          monetization: state.project.monetization
+            ? {
+                ...state.project.monetization,
+                musicRecommendation: state.project.monetization.musicRecommendation
+                  ? { ...state.project.monetization.musicRecommendation, imported: true, fileId: action.payload }
+                  : undefined,
+              }
+            : getDefaultMonetizationReport(),
+        },
+        updatedAt: new Date().toISOString(),
+      };
     default:
       return state;
   }

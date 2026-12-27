@@ -33,6 +33,7 @@ export interface ProjectState {
   video: VideoData | null;
   control: ControlData | null;
   publish: PublishData | null;
+  monetization: { version: string; updatedAt: string; risk: string; checks: any[]; notes: string[]; readyForExport: boolean; musicRecommendation?: any } | null;
 }
 
 export interface TopicProposal {
@@ -150,8 +151,9 @@ export interface VideoData {
   canvasUrl: string | null;
   videoUrl: string | null;
   duration: number;
-  musicFile: File | null;
+  musicFileId: string | null;
   musicLicense: string;
+  musicRecommendation?: any;
   kenBurns: boolean;
   captions: boolean;
   titleCard: boolean;

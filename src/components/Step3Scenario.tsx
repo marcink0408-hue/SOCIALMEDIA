@@ -1,7 +1,23 @@
 import { useMemo, useState } from 'react';
 import type { AppData } from '../types';
+import { getDefaultMonetizationReport, assessTopicRisk, FORBIDDEN_BEHAVIORS, FORBIDDEN_SEXUAL_AND_LANGUAGE, FORBIDDEN_DRAMATIC_CONTENT, MONETIZATION_VERSION } from '../config/monetizationRules';
 
 type Duration = 30 | 45 | 60;
+
+const MONETIZATION_RULES_PROMPT = `
+REGUŁY MONETYZACJI META (obowiązkowe):
+- Nie tworzenie statycznych pokazów slajdów, nieruchomych obrazów ani zapętlonych fragmentów.
+- Tekst ekranowy tylko uzupełnia narrację, nie jest główną zawartością.
+- Brak osadzonych reklam, próśb o polubienia/udostępnienia/komentarze w zamian za treść.
+- Brak sztucznego zwiększania aktywności, manipulacyjnych wezwań, nagabywania.
+- Treści wrażliwe (wojna, okupacja, tragedia, śmierć, przemoca, choroby) tylko w kontekście edukacyjnym, bez sensacji, bez drastycznych obrazów.
+- Brak nagości, erotyki, wulgaryzmów, obscenicznego języka, insynuacji seksualnych.
+- Brak krwi, otwartych ran, zwłok, makabrycznych rekonstrukcji.
+- Brak dezinformacji, wymyślonych dat, cytatów, hipotez przedstawianych jako fakty.
+- Każde twierdzenie historyczne musi mieć źródło.
+- Autorski scenariusz, własna narracja, wartościowe opracowanie historyczne.
+- Muzyka z Meta Sound Collection (Royalty-free), nie zwykła muzyka z internetu.
+`;
 
 export default function Step3Scenario({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
   const topic = data.project.topic?.selectedProposal;
@@ -20,7 +36,9 @@ export default function Step3Scenario({ data, onUpdate }: { data: AppData; onUpd
   const statusLabel = status === 'empty' ? 'oczekuje na tekst' : status === 'too_short' ? 'można rozwinąć' : status === 'too_long' ? 'do skrócenia' : 'w docelowym zakresie';
   const statusColor = status === 'good' ? 'text-green-400' : status === 'empty' ? 'text-slate-400' : 'text-amber-300';
 
-  const prompt = `Jesteś doświadczonym scenarzystą krótkich form dokumentalnych na Facebook Reels, Instagram Reels i TikTok. Przygotuj oryginalny, naturalnie brzmiący scenariusz po polsku.
+  const prompt = `${MONETIZATION_RULES_PROMPT}
+
+Jesteś doświadczonym scenarzystą krótkich form dokumentalnych na Facebook Reels, Instagram Reels i TikTok. Przygotuj oryginalny, naturalnie brzmiący scenariusz po polsku.
 
 TEMAT: ${topic?.title || 'Nie podano tematu'}
 MIASTO / REGION: ${data.project.topic?.city || 'Nie podano'}
@@ -42,6 +60,66 @@ ZASADY:
 - Nie dodawaj nagłówków, instrukcji montażowych, emoji, hashtagów ani listy źródeł do samego tekstu lektora.
 - Zwróć wyłącznie gotowy tekst narracji. Nie skracaj go do 150 znaków.`;
 
+  // Analiza zgodności scenariusza z regulaminem monetyzacji Meta
+  function analyzeScenarioCompliance(appData: AppData): any {
+    const report = getDefaultMonetizationReport();
+    const text = (appData.project.scenario?.aiResponse || '').toLowerCase();
+    const topic = appData.project.topic;
+    const topicRisk = topic ? assessTopicRisk(topic.selectedProposal?.title || '', topic.topicDescription || '') : 'low';
+
+    for (const beh of FORBIDDEN_BEHAVIORS) {
+      if (text.includes(beh.toLowerCase())) {
+        const c = report.checks.find(c => c.id === 'engagement');
+        if (c) { c.status = 'PROBLEM'; c.message = `Wykryto niedozwolone zachowanie: "${beh}".`; }
+        report.risk = 'high';
+      }
+    }
+
+    for (const term of FORBIDDEN_SEXUAL_AND_LANGUAGE) {
+      if (text.includes(term.toLowerCase())) {
+        const c = report.checks.find(c => c.id === 'language');
+        if (c) { c.status = 'PROBLEM'; c.message = `Wykryto niedozwoloną treść: "${term}".`; }
+        report.risk = 'high';
+      }
+    }
+
+    for (const term of FORBIDDEN_DRAMATIC_CONTENT) {
+      if (text.includes(term.toLowerCase())) {
+        const c = report.checks.find(c => c.id === 'forbidden_content');
+        if (c) { c.status = 'PROBLEM'; c.message = `Wykryto drastyczną treść: "${term}".`; }
+        report.risk = 'high';
+      }
+    }
+
+    const factsC = report.checks.find(c => c.id === 'facts');
+    if (factsC) {
+      factsC.status = appData.project.facts.length > 0 ? 'OK' : 'PROBLEM';
+      if (appData.project.facts.length === 0) factsC.message = 'Brak zweryfikowanych faktów z researchu.';
+    }
+
+    const sensC = report.checks.find(c => c.id === 'sensitive_categories');
+    if (sensC) {
+      sensC.status = topicRisk === 'low' ? 'OK' : topicRisk === 'moderate' ? 'WARNING' : 'PROBLEM';
+      sensC.message = `Ocena tematu: ${topicRisk}.`;
+    }
+
+    const narrC = report.checks.find(c => c.id === 'narration');
+    if (narrC) narrC.status = text.length > 50 ? 'OK' : 'PROBLEM';
+
+    const origC = report.checks.find(c => c.id === 'originality');
+    if (origC) origC.status = text.length > 100 ? 'OK' : 'WARNING';
+
+    if (report.risk !== 'high') {
+      report.risk = topicRisk;
+    }
+
+    report.readyForExport = report.risk === 'low' || report.risk === 'moderate';
+    report.notes.push(`Analiza wykonana: ${new Date().toISOString()}`);
+    report.notes.push(`Wersja regulaminu: ${MONETIZATION_VERSION}`);
+
+    return report;
+  }
+
   const saveResponse = (value: string) => {
     setAiResponse(value);
     const next = { ...data };
@@ -52,6 +130,11 @@ ZASADY:
     const count = sc.wordCount;
     sc.status = count < targetWords[0] ? 'too_short' : count > targetWords[1] ? 'too_long' : 'good';
     next.project.scenario = sc;
+
+    // Automatyczna analiza zgodności scenariusza z zasadami monetyzacji
+    const report = analyzeScenarioCompliance(next);
+    next.project.monetization = report;
+
     onUpdate(next);
   };
 
