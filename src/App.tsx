@@ -69,6 +69,8 @@ const automationReducer = (state: AppData, action: { type: string; payload: any 
       return next;
     case 'SET_MONTAGE_ERROR':
       return { ...next, automation: { ...next.automation, error: action.payload } };
+    case 'SET_DATA':
+      return { ...action.payload, updatedAt: new Date().toISOString() };
     default:
       return state;
   }
