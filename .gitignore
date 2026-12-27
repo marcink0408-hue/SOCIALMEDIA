@@ -26,3 +26,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local-only files (never in repo)
+higgsfield-motion-guide/
+AI + C++ = lepsze AI wideo.md

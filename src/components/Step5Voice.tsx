@@ -19,7 +19,7 @@ export default function Step5Voice({ data, onUpdate }: { data: AppData; onUpdate
         setAudioUrl(url);
         setDuration(Math.round(blob.size / 1000));
         const next = { ...data };
-        next.project.voice = { id: Date.now().toString(), method: 'record', audioUrl: url, duration, text: scenario?.aiResponse || '', file: null };
+        next.project.voice = { id: Date.now().toString(), method: 'record', audioUrl: url, duration, text: scenario?.aiResponse || '', file: null, model: '' };
         onUpdate(next);
         stream.getTracks().forEach(t => t.stop());
       };

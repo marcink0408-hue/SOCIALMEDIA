@@ -1,4 +1,4 @@
-import type { AppData, GeminiModel } from './types';
+import type { AppData, GeminiModel, ProjectState } from './types';
 
 const STORAGE_KEY = 'social_studio_v1';
 
@@ -37,6 +37,8 @@ export const defaultData: AppData = {
   },
   results: [],
   plan: [],
+  cinematic: null,
+  automation: { step: 'city', progress: 0, currentStepLabel: 'Miasto', loading: false, error: null },
 };
 
 // ---------- localStorage ----------
@@ -44,23 +46,25 @@ export const defaultData: AppData = {
 export function loadData(): AppData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultData;
+    if (!raw) return { ...defaultData };
     const parsed = JSON.parse(raw) as Partial<AppData>;
     return { ...defaultData, ...parsed };
   } catch {
-    return defaultData;
+    return { ...defaultData };
   }
 }
 
 export function saveData(data: AppData): void {
-  data.updatedAt = new Date().toISOString();
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  syncToFirebase(data);
+  const next = { ...data, updatedAt: new Date().toISOString() };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  syncToFirebase(next);
 }
 
 export function exportJSON(): string {
   const data = loadData();
-  return JSON.stringify(data, null, 2);
+  const { settings, ...rest } = data;
+  const safeSettings = { ...settings, geminiApiKey: '' };
+  return JSON.stringify({ ...rest, settings: safeSettings }, null, 2);
 }
 
 export function importJSON(json: string): boolean {
@@ -85,19 +89,37 @@ export async function syncToFirebase(data: AppData): Promise<void> {
   const baseUrl = getFirebaseUrl(data);
   if (!baseUrl) return;
 
-  try {
-    const res = await fetch(`${baseUrl}/social_media.json`);
-    if (!res.ok) return;
-    const remote = (await res.json()) as { updatedAt?: string; [key: string]: any } | null;
+  const projectRecord = {
+    id: data.project.topic?.city || 'default',
+    updatedAt: data.updatedAt,
+    project: data.project,
+    user: data.user,
+  };
 
-    let merged = { ...data };
-    if (remote && remote.updatedAt && remote.updatedAt > data.updatedAt) {
-      merged = { ...remote, ...data, updatedAt: data.updatedAt };
+  try {
+    const res = await fetch(`${baseUrl}/social_media/projects/${projectRecord.id}.json`);
+    let remote: { updatedAt?: string; [key: string]: any } | null = null;
+    if (res.ok) {
+      remote = (await res.json()) as { updatedAt?: string; [key: string]: any } | null;
     }
 
-    const putRes = await fetch(`${baseUrl}/social_media.json`, {
+    if (!remote || Object.keys(remote).length === 0) {
+      const putRes = await fetch(`${baseUrl}/social_media/projects/${projectRecord.id}.json`, {
+        method: 'PUT',
+        body: JSON.stringify({ ...projectRecord, updatedAt: new Date().toISOString() }),
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!putRes.ok) throw new Error('Firebase PUT failed');
+      return;
+    }
+
+    if (remote.updatedAt && remote.updatedAt > data.updatedAt) {
+      return;
+    }
+
+    const putRes = await fetch(`${baseUrl}/social_media/projects/${projectRecord.id}.json`, {
       method: 'PUT',
-      body: JSON.stringify(merged),
+      body: JSON.stringify({ ...projectRecord, updatedAt: new Date().toISOString() }),
       headers: { 'Content-Type': 'application/json' },
     });
     if (!putRes.ok) throw new Error('Firebase PUT failed');
@@ -111,11 +133,15 @@ export async function loadFromFirebase(data: AppData): Promise<AppData | null> {
   if (!baseUrl) return null;
 
   try {
-    const res = await fetch(`${baseUrl}/social_media.json`);
+    const city = data.project.topic?.city || 'default';
+    const res = await fetch(`${baseUrl}/social_media/projects/${city}.json`);
     if (!res.ok) return null;
-    const remote = (await res.json()) as AppData | null;
-    if (!remote || !remote.version) return null;
-    return remote;
+    const remote = (await res.json()) as { project?: ProjectState; updatedAt?: string; [key: string]: any } | null;
+    if (!remote || !remote.project) return null;
+
+    const next = { ...data };
+    next.project = remote.project;
+    return next;
   } catch {
     return null;
   }
@@ -131,14 +157,18 @@ export async function fetchGeminiModels(apiKey: string): Promise<GeminiModel[]> 
     const res = await fetch(`${GEMINI_API_BASE}/models?key=${encodeURIComponent(apiKey)}`);
     if (!res.ok) return [];
     const json = await res.json();
-    const models: GeminiModel[] = (json.models || []).map((m: any) => ({
-      name: m.name || '',
-      displayName: m.displayName || m.name || '',
-      isFlash: /flash/i.test(m.name || ''),
-    }));
-    const flash = models.find(m => m.isFlash);
-    if (flash) models.sort((a, b) => (a.isFlash === b.isFlash ? 0 : a.isFlash ? -1 : 1));
-    return models;
+    const models: GeminiModel[] = (json.models || []).map((m: any) => {
+      const name = m.name || '';
+      return {
+        name: name.startsWith('models/') ? name : `models/${name}`,
+        displayName: m.displayName || name,
+        isFlash: /flash/i.test(name),
+      };
+    });
+    const filtered = models.filter(m => !m.name.includes('gemini-1.5-flash'));
+    const flash = filtered.find(m => m.isFlash);
+    if (flash) filtered.sort((a, b) => (a.isFlash === b.isFlash ? 0 : a.isFlash ? -1 : 1));
+    return filtered;
   } catch {
     return [];
   }
@@ -146,14 +176,14 @@ export async function fetchGeminiModels(apiKey: string): Promise<GeminiModel[]> 
 
 export async function generateWithGemini(apiKey: string, modelName: string, prompt: string): Promise<string> {
   if (!apiKey) throw new Error('Brak klucza Gemini API');
-  const model = modelName || 'gemini-1.5-flash';
-  const url = `${GEMINI_API_BASE}/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const model = modelName.startsWith('models/') ? modelName : `models/${modelName}`;
+  const url = `${GEMINI_API_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.7, maxOutputTokens: 800 },
+      generationConfig: { temperature: 0.7, maxOutputTokens: 2000 },
     }),
   });
   if (!res.ok) {
@@ -164,6 +194,38 @@ export async function generateWithGemini(apiKey: string, modelName: string, prom
   const text = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
   if (!text) throw new Error('Brak odpowiedzi z Gemini');
   return text;
+}
+
+export async function generateTtsWithGemini(apiKey: string, modelName: string, text: string): Promise<{ audioData: ArrayBuffer; mimeType: string }> {
+  if (!apiKey) throw new Error('Brak klucza Gemini API');
+  const model = modelName.startsWith('models/') ? modelName : `models/${modelName}`;
+  const url = `${GEMINI_API_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text }] }],
+      generationConfig: { temperature: 0.7 },
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini TTS błąd ${res.status}: ${errText}`);
+  }
+  const json = await res.json();
+  const inlineData = json.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+  if (!inlineData) throw new Error('Brak danych audio z Gemini TTS');
+  return {
+    audioData: base64ToArrayBuffer(inlineData.data),
+    mimeType: inlineData.mimeType || 'audio/L16;rate=24000',
+  };
+}
+
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
 }
 
 // ---------- IndexedDB for files ----------

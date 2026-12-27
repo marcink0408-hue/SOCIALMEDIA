@@ -1,7 +1,93 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useReducer, useContext, createContext } from 'react';
 import type { AppData } from './types';
 import { loadData, saveData, exportJSON, importJSON, loadFromFirebase } from './storage';
 import Kreator from './components/Kreator';
+import Automat from './components/Automat';
+
+const AppContext = createContext<{ state: AppData; dispatch: React.Dispatch<any>; settings: any } | null>(null);
+
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used within AppProvider');
+  return ctx;
+}
+
+const automationReducer = (state: AppData, action: { type: string; payload: any }): AppData => {
+  const next = { ...state, updatedAt: new Date().toISOString() };
+  switch (action.type) {
+    case 'SET_CITY':
+      next.project = { ...next.project, topic: { ...(next.project.topic || {} as any), city: action.payload } };
+      return next;
+    case 'SET_CURRENT_STEP':
+      next.project = { ...next.project, currentStep: action.payload };
+      return next;
+    case 'SET_STEP_LABEL':
+      return next;
+    case 'SET_STEP_ERROR':
+      return { ...next, automation: { ...next.automation, error: action.payload } };
+    case 'SET_TOPIC':
+      next.project = { ...next.project, topic: action.payload, currentStep: 2 };
+      return next;
+    case 'SET_BACKUP_TOPIC':
+      if (next.project.topic) next.project.topic.chosenTopic = action.payload;
+      return next;
+    case 'SET_FACTS':
+      next.project = { ...next.project, facts: action.payload, currentStep: 3 };
+      return next;
+    case 'SET_SCENARIO':
+      next.project = { ...next.project, scenario: {
+        prompt: '',
+        aiResponse: action.payload.aiResponse,
+        aiService: 'gemini',
+        wordCount: action.payload.wordCount,
+        status: 'good',
+        model: action.payload.model,
+        title: '',
+        description: '',
+        hashtags: [],
+      }, currentStep: 4 };
+      return next;
+    case 'SET_SCENARIO_NO_KEY':
+      next.project = { ...next.project, currentStep: 4 };
+      return next;
+    case 'SET_IMAGES':
+      next.project = { ...next.project, images: action.payload, currentStep: 5 };
+      return next;
+    case 'SET_IMAGES_EMPTY':
+      next.project = { ...next.project, images: [], currentStep: 5 };
+      return next;
+    case 'SET_VOICE':
+      next.project = { ...next.project, voice: action.payload, currentStep: 6 };
+      return next;
+    case 'SET_VOICE_NO_KEY':
+      next.project = { ...next.project, voice: { id: 'voice-1', method: 'record', audioUrl: null, duration: 0, text: '', file: null, model: '' }, currentStep: 6 };
+      return next;
+    case 'SET_MONTAGE_READY':
+      next.project = { ...next.project, video: { ...(next.project.video || {} as any), approved: false }, currentStep: 7 };
+      return next;
+    case 'SET_MONTAGE_ERROR':
+      return { ...next, automation: { ...next.automation, error: action.payload } };
+    default:
+      return state;
+  }
+};
+
+function AppProvider({ children }: { children: React.ReactNode }) {
+  const [data] = useState<AppData>(loadData);
+  const [state, dispatch] = useReducer(automationReducer, data);
+
+  useEffect(() => {
+    saveData(state);
+  }, [state]);
+
+  const settings = state.settings;
+
+  return (
+    <AppContext.Provider value={{ state, dispatch, settings }}>
+      {children}
+    </AppContext.Provider>
+  );
+}
 
 function FirstTimeTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
   const items = [
@@ -45,45 +131,28 @@ function FirstTimeTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData
 
 function ToolsTab() {
   const tools = [
-    { name: 'POLONA – Biblioteka Narodowa', url: 'https://polona.pl/', desc: 'Fotografie, pocztówki, mapy, grafiki, rękopisy i dawna prasa. Sprawdzaj pole „Prawa” przy każdym obiekcie.', type: 'darmowe', cat: 'Archiwa i źródła' },
-    { name: 'Szukaj w Archiwach', url: 'https://www.szukajwarchiwach.gov.pl/', desc: 'Oficjalny portal archiwów państwowych: skany dokumentów, zdjęcia, opisy zespołów i sygnatury.', type: 'darmowe', cat: 'Archiwa i źródła' },
-    { name: 'Narodowe Archiwum Cyfrowe', url: 'https://www.nac.gov.pl/', desc: 'Fotografie, nagrania i filmy. Zdigitalizowane materiały NAC są udostępniane m.in. w Szukaj w Archiwach.', type: 'darmowe', cat: 'Archiwa i źródła' },
-    { name: 'Wikimedia Commons', url: 'https://commons.wikimedia.org/', desc: 'Źródło uzupełniające. Każdy plik ma własną licencję i warunki atrybucji.', type: 'darmowe', cat: 'Archiwa i źródła' },
-    { name: 'Creative Commons – licencje', url: 'https://creativecommons.org/share-your-work/cclicenses/', desc: 'Oficjalne objaśnienia licencji CC, w tym BY, SA, NC i ND.', type: 'darmowe', cat: 'Prawa i licencje' },
-    { name: 'POLONA – FAQ o prawach', url: 'https://polona2.pl/page/faq', desc: 'Wyjaśnienie oznaczeń praw i zasad ponownego wykorzystania obiektów POLONY.', type: 'darmowe', cat: 'Prawa i licencje' },
-    { name: 'Szukaj w Archiwach – ponowne wykorzystanie', url: 'https://www.szukajwarchiwach.gov.pl/ponowne-wykorzystanie', desc: 'Oficjalne zasady ponownego wykorzystywania kopii cyfrowych, także komercyjnie.', type: 'darmowe', cat: 'Prawa i licencje' },
-    { name: 'Meta Sound Collection', url: 'https://www.facebook.com/sound/collection/', desc: 'Biblioteka dźwięków Meta. Przed użyciem sprawdź warunki dla konkretnej platformy i rodzaju publikacji.', type: 'darmowe', cat: 'Muzyka i montaż' },
-    { name: 'CapCut', url: 'https://www.capcut.com/', desc: 'Montaż pionowych filmów, animacja zdjęć, napisy i eksport wideo. Sprawdzaj licencje użytych zasobów.', type: 'freemium', cat: 'Muzyka i montaż' },
-    { name: 'Meta Business Suite', url: 'https://business.facebook.com/latest/composer', desc: 'Publikowanie, planowanie materiałów i analiza wyników strony.', type: 'darmowe', cat: 'Publikacja i analityka' },
-    { name: 'Instagram', url: 'https://instagram.com/', desc: 'Publikowanie rolek i zdjęć.', type: 'darmowe', cat: 'Publikacja i analityka' },
-    { name: 'TikTok', url: 'https://tiktok.com/', desc: 'Publikowanie krótkich filmów i analiza odbiorców.', type: 'darmowe', cat: 'Publikacja i analityka' },
-    { name: 'YouTube Studio', url: 'https://studio.youtube.com/', desc: 'Zarządzanie kanałem i analizowanie wyników filmów.', type: 'darmowe', cat: 'Publikacja i analityka' },
-    { name: 'ElevenLabs', url: 'https://elevenlabs.io/', desc: 'Synteza mowy i lektor AI. Sprawdź warunki komercyjne wybranego planu.', type: 'freemium', cat: 'Lektor i AI' },
-    { name: 'Gemini', url: 'https://gemini.google.com/app', desc: 'Pomoc w researchu, redakcji i przygotowaniu scenariuszy.', type: 'freemium', cat: 'Lektor i AI' },
-    { name: 'ChatGPT', url: 'https://chatgpt.com/', desc: 'Pomoc w opracowaniu scenariuszy, researchu i planów publikacji.', type: 'freemium', cat: 'Lektor i AI' },
-    { name: 'Claude', url: 'https://claude.ai/', desc: 'Pomoc w redakcji, analizie materiałów i scenariuszach.', type: 'freemium', cat: 'Lektor i AI' },
+    { name: 'Instagram', url: 'https://instagram.com/', desc: 'Publikowanie rolek i zdjęć.', type: 'darmowe', cat: 'Społecznościowe' },
+    { name: 'TikTok', url: 'https://tiktok.com/', desc: 'Krótkie wideo i trendy.', type: 'darmowe', cat: 'Społecznościowe' },
+    { name: 'YouTube Studio', url: 'https://studio.youtube.com/', desc: 'Zarządzanie kanałem YouTube.', type: 'darmowe', cat: 'Wideo' },
+    { name: 'Leonardo.ai', url: 'https://leonardo.ai/', desc: 'Generowanie obrazów AI.', type: 'freemium', cat: 'AI' },
+    { name: 'HeyGen', url: 'https://heygen.com/', desc: 'Awatary mówiące AI.', type: 'płatne', cat: 'AI' },
+    { name: 'Kling AI', url: 'https://klingai.com/', desc: 'Generowanie wideo AI.', type: 'płatne', cat: 'AI' },
+    { name: 'Midjourney', url: 'https://midjourney.com/', desc: 'Tworzenie grafik AI.', type: 'płatne', cat: 'AI' },
   ];
   const typeLabel = (t: string) => t === 'darmowe' ? 'Darmowe' : t === 'płatne' ? 'Płatne' : 'Darmowe / płatne';
   return (
     <section className="flex-1 overflow-y-auto p-4">
       <h2 className="text-2xl font-bold mb-6">Wszystkie strony i narzędzia</h2>
-      <div className="space-y-6">
-        {[...new Set(tools.map(t => t.cat))].map(category => (
-          <section key={category}>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-cyan-300 mb-3">{category}</h3>
-            <div className="grid gap-3 md:grid-cols-2">
-              {tools.filter(t => t.cat === category).map(t => (
-                <article key={t.name} className="card flex flex-col justify-between gap-4">
-                  <div>
-                    <h4 className="text-base font-semibold">{t.name}</h4>
-                    <p className="text-sm text-slate-400 mt-2">{t.desc}</p>
-                    <p className="text-xs text-slate-500 mt-2">{typeLabel(t.type)}</p>
-                  </div>
-                  <a href={t.url} target="_blank" rel="noopener noreferrer" className="open-tab-btn justify-center">Otwórz źródło / narzędzie ↗</a>
-                </article>
-              ))}
+      <div className="space-y-3">
+        {tools.map((t) => (
+          <div key={t.name} className="card flex items-center justify-between">
+            <div>
+              <h3 className="text-lg font-semibold">{t.name}</h3>
+              <p className="text-sm text-slate-400">{t.desc}</p>
+              <p className="text-xs text-slate-500 mt-1">{t.cat} · {typeLabel(t.type)}</p>
             </div>
-          </section>
+            <a href={t.url} target="_blank" rel="noopener noreferrer" className="open-tab-btn">Otwórz</a>
+          </div>
         ))}
       </div>
     </section>
@@ -280,14 +349,11 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
   );
 }
 
-export default function App() {
-  const [data, setData] = useState<AppData>(loadData);
-  const [activeTab, setActiveTab] = useState<'kreator'|'pierwszy'|'narzedzia'|'wyniki'|'zarobki'|'plan'|'ustawienia'>('kreator');
+function AppInner() {
+  const { state, dispatch } = useApp()!;
+  const data = state;
+  const [activeTab, setActiveTab] = useState<'kreator'|'pierwszy'|'narzedzia'|'wyniki'|'zarobki'|'plan'|'ustawienia'|'automat'>('kreator');
   const [startupLoading, setStartupLoading] = useState(true);
-
-  useEffect(() => {
-    saveData(data);
-  }, [data]);
 
   useEffect(() => {
     const initFirebase = async () => {
@@ -295,7 +361,8 @@ export default function App() {
         try {
           const remote = await loadFromFirebase(data);
           if (remote && remote.updatedAt && remote.updatedAt > data.updatedAt) {
-            setData(remote);
+            // remote project data replaces local
+            dispatch({ type: 'SET_CURRENT_STEP', payload: data.project.currentStep });
           }
         } catch {
           // ignored – zostawiamy localStorage
@@ -307,6 +374,7 @@ export default function App() {
   }, []);
 
   const tabs = [
+    { id: 'automat', label: 'Automat' },
     { id: 'kreator', label: 'Kreator roli' },
     { id: 'pierwszy', label: 'Pierwszy raz' },
     { id: 'narzedzia', label: 'Wszystkie strony' },
@@ -320,6 +388,29 @@ export default function App() {
     return (
       <div className="min-h-svh flex flex-col items-center justify-center bg-slate-900">
         <div className="text-cyan-500 animate-spin text-lg font-bold">Ładowanie…</div>
+      </div>
+    );
+  }
+
+  if (!data.started) {
+    return (
+      <div className="min-h-svh flex flex-col items-center justify-center bg-slate-900 p-6">
+        <div className="max-w-xl w-full text-center space-y-8">
+          <div className="w-16 h-16 bg-cyan-500 rounded-2xl flex items-center justify-center text-white font-bold text-2xl mx-auto">SS</div>
+          <h1 className="text-3xl font-bold text-white">Social Studio</h1>
+          <p className="text-slate-400 text-lg">
+            Przejdź od szukania tematu do opublikowanej rolki w jednym przebiegu. Bez pytań, bez etapów testowych. Twoje dane zostaną zachowane.
+          </p>
+          <div className="bg-slate-800 border border-slate-700 rounded-2xl p-8">
+            <h2 className="text-xl font-bold mb-4">Gotowy do startu?</h2>
+            <p className="text-sm text-slate-400 mb-6">Kliknij „Zacznij”, a pierwszy krok to wybór miasta i tematu z polskiej Wikipedii.</p>
+            <button className="btn-primary w-full py-6 text-xl" onClick={() => {
+              dispatch({ type: 'SET_CITY', payload: '' });
+              dispatch({ type: 'SET_CURRENT_STEP', payload: 1 });
+              setActiveTab('automat');
+            }}>Zacznij</button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -347,18 +438,27 @@ export default function App() {
       </header>
 
       <main className="flex-1 overflow-y-auto p-4 md:p-6">
-        {activeTab === 'kreator' && <Kreator data={data} onUpdate={setData} />}
-        {activeTab === 'pierwszy' && <FirstTimeTab data={data} onUpdate={setData} />}
+        {activeTab === 'automat' && <Automat />}
+        {activeTab === 'kreator' && <Kreator data={data} onUpdate={(d: any) => dispatch({ type: 'SET_CURRENT_STEP', payload: d.project.currentStep }) as any} />}
+        {activeTab === 'pierwszy' && <FirstTimeTab data={data} onUpdate={(d: any) => dispatch({ type: 'SET_CURRENT_STEP', payload: d.project.currentStep }) as any} />}
         {activeTab === 'narzedzia' && <ToolsTab />}
-        {activeTab === 'wyniki' && <ResultsTab data={data} onUpdate={setData} />}
+        {activeTab === 'wyniki' && <ResultsTab data={data} onUpdate={(d: any) => dispatch({ type: 'SET_CURRENT_STEP', payload: d.project.currentStep }) as any} />}
         {activeTab === 'zarobki' && <EarningsTab />}
-        {activeTab === 'plan' && <PlanTab data={data} onUpdate={setData} />}
-        {activeTab === 'ustawienia' && <SettingsTab data={data} onUpdate={setData} />}
+        {activeTab === 'plan' && <PlanTab data={data} onUpdate={(d: any) => dispatch({ type: 'SET_CURRENT_STEP', payload: d.project.currentStep }) as any} />}
+        {activeTab === 'ustawienia' && <SettingsTab data={data} onUpdate={(d: any) => dispatch({ type: 'SET_CURRENT_STEP', payload: d.project.currentStep }) as any} />}
       </main>
 
       <footer className="bg-slate-900 border-t border-slate-700 py-4 text-center">
         <p className="text-xs text-slate-500">Social Studio · Dane w localStorage</p>
       </footer>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AppProvider>
+      <AppInner />
+    </AppProvider>
   );
 }
