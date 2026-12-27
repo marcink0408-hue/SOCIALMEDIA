@@ -33,6 +33,7 @@ export const defaultData: AppData = {
     firebaseUrl: '',
     useFirebase: false,
     showRegulamin: true,
+    europeanaApiKey: '',
   },
   results: [],
   plan: [],
@@ -131,7 +132,7 @@ export function saveData(data: AppData): SaveResult {
 export function exportJSON(): string {
   const data = loadData();
   const { settings, ...rest } = data;
-  const safeSettings = { ...settings, openrouterApiKey: '' };
+  const safeSettings = { ...settings, openrouterApiKey: '', europeanaApiKey: '' };
   return JSON.stringify({ ...rest, settings: safeSettings }, null, 2);
 }
 

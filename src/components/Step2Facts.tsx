@@ -25,7 +25,7 @@ export default function Step2Facts({ data, onUpdate }: { data: AppData; onUpdate
       setResearchStatus('searching');
       setResearchError(null);
       try {
-        const result = await researchTopic(city, topic.title, apiKey || undefined);
+        const result = await researchTopic(city, topic.title, apiKey || undefined, data.settings.europeanaApiKey || undefined);
         if (!cancelled) {
           setResearchFacts(result.facts);
           setResearchSources(result.sources);
@@ -101,7 +101,7 @@ export default function Step2Facts({ data, onUpdate }: { data: AppData; onUpdate
     setResearchError(null);
     (async () => {
       try {
-        const result = await researchTopic(city, topic.title, apiKey || undefined);
+        const result = await researchTopic(city, topic.title, apiKey || undefined, data.settings.europeanaApiKey || undefined);
         setResearchFacts(result.facts);
         setResearchSources(result.sources);
         setResearchError(result.error || null);
@@ -331,23 +331,41 @@ export default function Step2Facts({ data, onUpdate }: { data: AppData; onUpdate
         <h3 className="text-lg font-bold mb-3">Źródła pesquisa</h3>
         <p className="text-xs text-slate-500 mb-3">Każde źródło otwiera się w nowej karcie – możesz przejrzeć materiały i zweryfikować fakty.</p>
         <div className="grid gap-3 md:grid-cols-4">
-          {researchSources.map((source: any, i: number) => (
-            <article key={i} className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">
-              <h4 className="text-sm font-semibold text-cyan-300 mb-1">{source.sourceName}</h4>
-              {source.items.length > 0 && (
-                <p className="text-xs text-slate-400 mb-2">{source.items.length} materiałów znalezionych</p>
-              )}
-              {source.error && (
-                <p className="text-xs text-red-400 mb-2">{source.error}</p>
-              )}
-              <button
-                className="btn-outline w-full text-xs py-1.5"
-                onClick={() => openSource(source.url)}
-              >
-                Otwórz źródło ↗
-              </button>
-            </article>
-          ))}
+          {researchSources.map((source: any, i: number) => {
+            const isSkipped = source.status === 'skipped';
+            const isError = source.status === 'error';
+            const hasItems = source.items && source.items.length > 0;
+            let statusText: string;
+            let statusColor: string;
+            if (hasItems) {
+              statusText = `${source.items.length} materiałów znalezionych`;
+              statusColor = 'text-green-400';
+            } else if (isSkipped) {
+              statusText = 'Pominięto – brak konfiguracji';
+              statusColor = 'text-amber-400';
+            } else if (isError) {
+              statusText = 'Niedostępne – błąd';
+              statusColor = 'text-red-400';
+            } else {
+              statusText = 'Przeszukano – brak wyników';
+              statusColor = 'text-slate-400';
+            }
+            return (
+              <article key={i} className="rounded-xl border border-slate-700 bg-slate-900/70 p-3">
+                <h4 className="text-sm font-semibold text-cyan-300 mb-1">{source.sourceName}</h4>
+                <p className={`text-xs mb-2 ${statusColor}`}>{statusText}</p>
+                {source.error && (
+                  <p className={`text-xs text-red-400 mb-2 line-clamp-2`}>{source.error}</p>
+                )}
+                <button
+                  className="btn-outline w-full text-xs py-1.5"
+                  onClick={() => openSource(source.url)}
+                >
+                  Otwórz źródło ↗
+                </button>
+              </article>
+            );
+          })}
         </div>
       </div>
     )}

@@ -211,6 +211,7 @@ export interface Settings {
   firebaseUrl: string;
   useFirebase: boolean;
   showRegulamin: boolean;
+  europeanaApiKey: string;
 }
 
 // ---------- Research & fact proposal types ----------
@@ -233,6 +234,7 @@ export interface ResearchSourceResult {
   url: string;
   items: ResearchItem[];
   error?: string;
+  status?: 'searched' | 'skipped' | 'error';
 }
 
 export interface ResearchItem {

@@ -348,6 +348,7 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
   const [apiKey, setApiKey] = useState(data.settings.openrouterApiKey);
   const [firebaseUrl, setFirebaseUrl] = useState(data.settings.firebaseUrl);
   const [useFirebase, setUseFirebase] = useState(data.settings.useFirebase);
+  const [europeanaApiKey, setEuropeanaApiKey] = useState(data.settings.europeanaApiKey);
 
   // Synchronizuj lokalny stan z propami przy każdej zmianie ustawień
   // (np. gdy ustawienia zostały zmienione w innym panelu – Automat → Ustawienia).
@@ -355,11 +356,12 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
     setApiKey(data.settings.openrouterApiKey);
     setFirebaseUrl(data.settings.firebaseUrl);
     setUseFirebase(data.settings.useFirebase);
+    setEuropeanaApiKey(data.settings.europeanaApiKey);
   }, [data.settings]);
 
   const save = () => {
     const next = { ...data };
-    next.settings = { ...next.settings, openrouterApiKey: apiKey, firebaseUrl, useFirebase };
+    next.settings = { ...next.settings, openrouterApiKey: apiKey, firebaseUrl, useFirebase, europeanaApiKey };
     onUpdate(next);
   };
 
@@ -385,6 +387,7 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
         setApiKey(next.settings.openrouterApiKey);
         setFirebaseUrl(next.settings.firebaseUrl);
         setUseFirebase(next.settings.useFirebase);
+        setEuropeanaApiKey(next.settings.europeanaApiKey);
         alert('Zaimportowano dane.');
       } else {
         alert('Nieprawidłowy plik.');
@@ -410,6 +413,11 @@ function SettingsTab({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData)
           <input type="checkbox" checked={useFirebase} onChange={() => setUseFirebase(!useFirebase)} className="accent-cyan-500" /> Używaj Firebase
         </label>
         <button className="btn-secondary" onClick={save}>Zapisz ustawienia Firebase</button>
+      </div>
+      <div className="card mb-6">
+        <h3 className="text-lg font-semibold mb-2">Europeana API (opcjonalnie)</h3>
+        <p className="text-sm text-slate-400 mb-3">Klucz API do europeana.eu (wskey). Bez klucza źródło Europeana jest pomijane podczas researchu. Klucz zapisywany tylko w localStorage.</p>
+        <input className="input mb-3" type="password" value={europeanaApiKey} onChange={e => setEuropeanaApiKey(e.target.value)} placeholder="wskey z europeana.eu" />
       </div>
       <div className="card">
         <h3 className="text-lg font-semibold mb-2">Eksport / Import</h3>

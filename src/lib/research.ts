@@ -13,6 +13,22 @@ const RESEARCH_SOURCES = [
   { id: 'bs', name: 'Biblioteka Śląska', url: 'https://www.bs.katowice.pl/', detail: 'Zbiory dotyczące Górnego Śląska i regionu.' },
 ];
 
+// ---------- Cache wyników researchu (unika powtórnych zapytań przy re-renderach) ----------
+
+const researchCache = new Map<string, ResearchState>();
+
+function cacheKey(city: string, topic: string): string {
+  return `${city.trim().toLowerCase()}|${topic.trim().toLowerCase()}`;
+}
+
+function getCachedResearch(city: string, topic: string): ResearchState | null {
+  return researchCache.get(cacheKey(city, topic)) || null;
+}
+
+function setCachedResearch(city: string, topic: string, state: ResearchState): void {
+  researchCache.set(cacheKey(city, topic), state);
+}
+
 // ---------- Pobieranie danych z dostępnych API ----------
 
 async function fetchWithTimeout(url: string, ms: number = 15000): Promise<Response> {
@@ -33,6 +49,11 @@ function extractYear(text: string): string | undefined {
 
 function cleanText(text: string): string {
   return text.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// Określa czy błąd HTTP to autoryzacja (401/403) – nie ponawiać takich zapytań.
+function isAuthError(status: number): boolean {
+  return status === 401 || status === 403;
 }
 
 // Pobiera materiały z Wikimedia Commons API (obsługuje CORS).
@@ -57,6 +78,7 @@ async function fetchWikimedia(query: string): Promise<ResearchSourceResult> {
       url: `https://commons.wikimedia.org/wiki/Special:Search/${encodeURIComponent(query)}`,
       items: [],
       error: err instanceof Error ? err.message : 'Błąd pobierania z Wikimedia Commons.',
+      status: 'error',
     };
   }
   return {
@@ -64,25 +86,53 @@ async function fetchWikimedia(query: string): Promise<ResearchSourceResult> {
     sourceName: 'Wikimedia Commons',
     url: `https://commons.wikimedia.org/wiki/Special:Search/${encodeURIComponent(query)}`,
     items,
+    status: items.length > 0 ? 'searched' : 'searched',
   };
 }
 
-// Próbuje pobrać dane z Europeana API (wymaga klucza – obsługuje brak klienta gracefully).
-async function fetchEuropeana(query: string): Promise<ResearchSourceResult> {
+// Pobiera materiały z Europeana API – wymaga klucza API (wskey).
+// Nigdy nie wysyła przykładowego klucza 'demo'. Brak klucza = źródło pominięte.
+async function fetchEuropeana(query: string, apiKey?: string): Promise<ResearchSourceResult> {
   const items: ResearchItem[] = [];
+
+  if (!apiKey || !apiKey.trim()) {
+    return {
+      source: 'europeana',
+      sourceName: 'Europeana',
+      url: `https://www.europeana.eu/pl/search?query=${encodeURIComponent(query)}`,
+      items: [],
+      error: 'Brak klucza API Europeana – źródło pominięte. Skonfiguruj klucz w Ustawieniach.',
+      status: 'skipped',
+    };
+  }
+
   try {
     const res = await fetchWithTimeout(
-      `https://api.europeana.eu/record/v2/search.json?query=${encodeURIComponent(query)}&wskey=demo&rows=12&profile=standard`
+      `https://api.europeana.eu/record/v2/search.json?query=${encodeURIComponent(query)}&wskey=${encodeURIComponent(apiKey.trim())}&rows=12&profile=standard`
     );
+
+    if (isAuthError(res.status)) {
+      return {
+        source: 'europeana',
+        sourceName: 'Europeana',
+        url: `https://www.europeana.eu/pl/search?query=${encodeURIComponent(query)}`,
+        items: [],
+        error: `Europeana: błąd autoryzacji (${res.status}) – sprawdź klucz API.`,
+        status: 'error',
+      };
+    }
+
     if (!res.ok) {
       return {
         source: 'europeana',
         sourceName: 'Europeana',
         url: `https://www.europeana.eu/pl/search?query=${encodeURIComponent(query)}`,
         items: [],
-        error: `Europeana API zwróciło status ${res.status} (sprawdź klucz API).`,
+        error: `Europeana API zwróciło status ${res.status}.`,
+        status: 'error',
       };
     }
+
     const json = await res.json();
     for (const item of (json.items || []).slice(0, 12)) {
       items.push({
@@ -93,6 +143,13 @@ async function fetchEuropeana(query: string): Promise<ResearchSourceResult> {
         sourceName: 'Europeana',
       });
     }
+    return {
+      source: 'europeana',
+      sourceName: 'Europeana',
+      url: `https://www.europeana.eu/pl/search?query=${encodeURIComponent(query)}`,
+      items,
+      status: 'searched',
+    };
   } catch (err) {
     return {
       source: 'europeana',
@@ -100,14 +157,9 @@ async function fetchEuropeana(query: string): Promise<ResearchSourceResult> {
       url: `https://www.europeana.eu/pl/search?query=${encodeURIComponent(query)}`,
       items: [],
       error: err instanceof Error ? err.message : 'Błąd pobierania z Europeana.',
+      status: 'error',
     };
   }
-  return {
-    source: 'europeana',
-    sourceName: 'Europeana',
-    url: `https://www.europeana.eu/pl/search?query=${encodeURIComponent(query)}`,
-    items,
-  };
 }
 
 // ---------- Budowanie zapytań badawczych ----------
@@ -170,8 +222,13 @@ function itemsToFactProposals(
 export async function researchTopic(
   city: string,
   topic: string,
-  apiKey?: string
+  apiKey?: string,
+  europeanaApiKey?: string
 ): Promise<ResearchState> {
+  // Cache – nie uruchamiaj researchu ponownie dla tych samych parametrów.
+  const cached = getCachedResearch(city, topic);
+  if (cached) return cached;
+
   const state: ResearchState = {
     status: 'searching',
     query: `${topic} ${city}`,
@@ -188,7 +245,7 @@ export async function researchTopic(
   // Źródła z próbą pobrania rzeczywistych danych
   const fetchable: Array<Promise<ResearchSourceResult>> = [
     fetchWikimedia(primaryQuery),
-    fetchEuropeana(primaryQuery),
+    fetchEuropeana(primaryQuery, europeanaApiKey),
   ];
 
   // Źródła tylko z linkami do wyszukiwania (brak CORS/API)
@@ -205,28 +262,36 @@ export async function researchTopic(
       case 'bs': searchUrl = `https://www.google.com/search?q=${encodeURIComponent(`site:bs.katowice.pl ${primaryQuery}`)}`; break;
       default: searchUrl = s.url; break;
     }
-    return { source: s.id, sourceName: s.name, url: searchUrl, items: [] };
+    return { source: s.id, sourceName: s.name, url: searchUrl, items: [], status: 'skipped' };
   });
 
   let allItems: ResearchItem[] = [];
   let wmResult: ResearchSourceResult | null = null;
   let eurResult: ResearchSourceResult | null = null;
 
-  try {
-    const results = await Promise.allSettled(fetchable);
-    for (const result of results) {
-      if (result.status === 'fulfilled') {
-        const r = result.value;
-        if (r.source === 'wikimedia') wmResult = r;
-        if (r.source === 'europeana') eurResult = r;
-        allItems = allItems.concat(r.items);
-        state.sources.push(r);
-      }
+  // Promise.allSettled – jedno źródło nie może zablokować pozostałych.
+  const results = await Promise.allSettled(fetchable);
+  for (const result of results) {
+    if (result.status === 'fulfilled') {
+      const r = result.value;
+      if (r.source === 'wikimedia') wmResult = r;
+      if (r.source === 'europeana') eurResult = r;
+      allItems = allItems.concat(r.items);
+      state.sources.push(r);
+    } else {
+      // Odrzucona obietnica – traktuj jako błąd źródła.
+      state.sources.push({
+        source: 'unknown',
+        sourceName: 'Nieznane źródło',
+        url: '',
+        items: [],
+        error: 'Zapytanie nie zostało wykonane.',
+        status: 'error',
+      });
     }
-  } catch {
-    // ignoruj – źródła są obsługiwane indywidualnie
   }
 
+  // Dodaj źródła search-only (ręczne linki do archiwów).
   for (const s of searchOnly) {
     state.sources.push(s);
   }
@@ -288,5 +353,7 @@ ${allItems.map((i, idx) => `${idx + 1}. ${i.title}\n${i.description}\nŹródło:
   if (wmResult) state.sources.unshift(wmResult);
   if (eurResult) state.sources.unshift(eurResult);
 
+  // Zapisz w cache.
+  setCachedResearch(city, topic, state);
   return state;
 }
