@@ -46,14 +46,38 @@ export interface WikimediaImage {
   url: string;
   thumbUrl: string;
   title: string;
+  description: string;
   author: string;
+  date: string;
   license: string;
   licenseUrl: string;
+  sourceUrl: string;
 }
 
 const ALLOWED_LICENSES = ['Public domain', 'CC0', 'CC BY', 'CC BY-SA'];
 
+function extractLicense(ii: any): { license: string; licenseUrl: string; allowed: boolean } {
+  const lic = (ii.extmetadata?.LicenseShortName || {}).value || '';
+  const normalized = lic.toLowerCase();
+  const allowed = ALLOWED_LICENSES.some(l => lic.includes(l)) && !normalized.includes('nc') && !normalized.includes('nd');
+  return {
+    license: lic || 'Nieznana',
+    licenseUrl: ii.extmetadata?.LicenseUrl?.value || 'https://creativecommons.org/publicdomain/zero/1.0/',
+    allowed,
+  };
+}
+
 export async function searchWikimediaImages(query: string, limit: number = 6): Promise<WikimediaImage[]> {
+  return searchWikimediaImagesAdvanced({ query, limit });
+}
+
+export interface WikimediaSearchOptions {
+  query: string;
+  limit: number;
+}
+
+export async function searchWikimediaImagesAdvanced(options: WikimediaSearchOptions): Promise<WikimediaImage[]> {
+  const { query, limit = 12 } = options;
   const res = await fetch(
     `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(query)}&gsrnamespace=6&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=1920&format=json&origin=*&gsrlimit=50`
   );
@@ -64,16 +88,19 @@ export async function searchWikimediaImages(query: string, limit: number = 6): P
   for (const key of Object.keys(pages)) {
     const p: any = pages[key];
     const ii = p.imageinfo?.[0] || {};
-    const lic = (ii.extmetadata?.LicenseShortName || {}).value || '';
-    if (!ALLOWED_LICENSES.some(l => lic.includes(l))) continue;
+    const { license, licenseUrl, allowed } = extractLicense(ii);
+    if (!allowed || !ii.url) continue;
     found.push({
       id: `wm-${p.pageid}`,
-      url: ii.url || '',
-      thumbUrl: ii.thumburl || ii.url || '',
+      url: ii.url,
+      thumbUrl: ii.thumburl || ii.url,
       title: p.title || '',
+      description: (ii.extmetadata?.ImageDescription || {}).value || '',
       author: (ii.extmetadata?.Artist || {}).value || 'Nieznany',
-      license: lic,
-      licenseUrl: ii.extmetadata?.LicenseUrl?.value || 'https://creativecommons.org/publicdomain/zero/1.0/',
+      date: (ii.extmetadata?.DateTime || {}).value || '',
+      license,
+      licenseUrl,
+      sourceUrl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(p.title || '')}`,
     });
     if (found.length >= limit) break;
   }

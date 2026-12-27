@@ -1,6 +1,6 @@
-import { useState, useEffect, useReducer, useContext, createContext } from 'react';
+import { useState, useEffect, useReducer, useRef, useContext, createContext } from 'react';
 import type { AppData } from './types';
-import { loadData, saveData, exportJSON, importJSON, loadFromFirebase } from './storage';
+import { loadData, saveData, exportJSON, importJSON, loadFromFirebase, migrateStoredData, rehydrateUrls } from './storage';
 import Kreator from './components/Kreator';
 import Automat from './components/Automat';
 
@@ -62,7 +62,7 @@ const automationReducer = (state: AppData, action: { type: string; payload: any 
       next.project = { ...next.project, voice: action.payload, currentStep: 6 };
       return next;
     case 'SET_VOICE_NO_KEY':
-      next.project = { ...next.project, voice: { id: 'voice-1', method: 'record', audioUrl: null, duration: 0, text: '', file: null, model: '' }, currentStep: 6 };
+      next.project = { ...next.project, voice: { id: 'voice-1', method: 'record', audioUrl: null, audioFileId: null, duration: 0, text: '', file: null, model: '' }, currentStep: 6 };
       return next;
     case 'SET_MONTAGE_READY':
       next.project = { ...next.project, video: { ...(next.project.video || {} as any), approved: false }, currentStep: 7 };
@@ -79,10 +79,46 @@ const automationReducer = (state: AppData, action: { type: string; payload: any 
 function AppProvider({ children }: { children: React.ReactNode }) {
   const [data] = useState<AppData>(loadData);
   const [state, dispatch] = useReducer(automationReducer, data);
+  const [rehydrated, setRehydrated] = useState(false);
+  const saveErrorRef = useRef<string | null>(null);
 
+  // Inicjalizacja: automatyczna migracja dużych plików z localStorage do IndexedDB
+  // oraz przywrócenie tymczasowych adresów obiektów z IndexedDB do pamięci sesji.
   useEffect(() => {
-    saveData(state);
-  }, [state]);
+    let cancelled = false;
+    (async () => {
+      let current = state;
+      const needsMigration = current.project.images.some(
+        img => !img.fileId && (/^(blob:|data:)/i.test(img.url || ''))
+      );
+      if (needsMigration) {
+        const { data: migrated, report } = await migrateStoredData(current);
+        current = migrated;
+        const r = saveData(current);
+        if (!r.ok) saveErrorRef.current = r.error;
+        if (report.errors.length) alert('Migracja plików – problemy: ' + report.errors.join('; '));
+        else if (report.migrated > 0) alert('Przeniesiono ' + report.migrated + ' pliki multimedialne do IndexedDB (bezpieczny zapis).');
+      }
+      const hydrated = await rehydrateUrls(current);
+      if (!cancelled) dispatch({ type: 'SET_DATA', payload: hydrated });
+      setRehydrated(true);
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Zapis z obsługą QuotaExceededError i błędów IndexedDB – stan w pamięci nigdy nie jest tracony.
+  useEffect(() => {
+    if (!rehydrated) return;
+    const result = saveData(state);
+    if (!result.ok) {
+      if (saveErrorRef.current !== result.error) {
+        saveErrorRef.current = result.error;
+        alert('Błąd zapisu danych: ' + result.error + '. Stan zachowany w pamięci sesji; lokalne pliki multimedialne w IndexedDB.');
+      }
+    } else {
+      saveErrorRef.current = null;
+    }
+  }, [state, rehydrated]);
 
   const settings = state.settings;
 

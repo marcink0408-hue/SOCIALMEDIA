@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { AppData } from '../types';
+import { saveFile } from '../storage';
 
 export default function Step5Voice({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
   const scenario = data.project.scenario;
@@ -13,13 +14,21 @@ export default function Step5Voice({ data, onUpdate }: { data: AppData; onUpdate
       const mediaRecorder = new MediaRecorder(stream);
       const chunks: Blob[] = [];
       mediaRecorder.ondataavailable = e => chunks.push(e.data);
-      mediaRecorder.onstop = () => {
+      mediaRecorder.onstop = async () => {
         const blob = new Blob(chunks, { type: 'audio/webm' });
         const url = URL.createObjectURL(blob);
+        let audioFileId: string | null = null;
+        try {
+          const id = `audio-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+          await saveFile(id, blob, { name: 'nagranie-glosu', type: 'audio/webm', kind: 'audio', size: blob.size });
+          audioFileId = id;
+        } catch {
+          // IndexedDB niedostępne – pozostaje tymczasowy adres obiektowy sesji.
+        }
         setAudioUrl(url);
         setDuration(Math.round(blob.size / 1000));
         const next = { ...data };
-        next.project.voice = { id: Date.now().toString(), method: 'record', audioUrl: url, duration, text: scenario?.aiResponse || '', file: null, model: '' };
+        next.project.voice = { id: Date.now().toString(), method: 'record', audioUrl: null, audioFileId, duration, text: scenario?.aiResponse || '', file: null, model: '' };
         onUpdate(next);
         stream.getTracks().forEach(t => t.stop());
       };

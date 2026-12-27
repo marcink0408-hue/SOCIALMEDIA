@@ -80,24 +80,52 @@ export interface ScenarioData {
   hashtags: string[];
 }
 
+export type ImageSource =
+  | 'wikimedia'
+  | 'upload'
+  | 'polona'
+  | 'archiwach'
+  | 'nac'
+  | 'fotopolska'
+  | 'europeana'
+  | 'fbc'
+  | 'sbc'
+  | 'external';
+
+export type RelevanceTier = 'very' | 'related' | 'supplementary';
+
 export interface ImageData {
   id: string;
   url: string;
   thumbUrl: string;
   title: string;
+  description?: string;
   author: string;
   license: string;
   licenseUrl: string;
   sourceUrl?: string;
-  source: 'wikimedia' | 'upload' | 'polona' | 'archiwach' | 'nac';
+  source: ImageSource;
   downloaded: boolean;
   matchedSentence?: string;
+  // Identyfikator pliku w IndexedDB (przesłane zdjęcia, wygenerowane materiały).
+  fileId?: string;
+  // Data powstania materiału, jeśli znana (np. "1934", "ok. 1920–1930").
+  date?: string;
+  // Okres materiału wyznaczany na podstawie metadanych lub opisu – nie nazwy pliku.
+  period: 'archival' | 'modern' | 'unknown';
+  // Ocena związku materiału z tematem rolki.
+  relevance: RelevanceTier;
+  relevanceScore: number;
+  relevanceReasons: string[];
+  // Bezpośredni odnośnik do zewnętrznego wyszukiwania (źródła bez API).
+  externalSearchUrl?: string;
 }
 
 export interface VoiceData {
   id: string;
   method: 'openrouter' | 'elevenlabs' | 'record';
   audioUrl: string | null;
+  audioFileId: string | null;
   duration: number;
   text: string;
   file: File | null;
@@ -106,6 +134,8 @@ export interface VoiceData {
 
 export interface VideoData {
   id: string;
+  canvasFileId: string | null;
+  videoFileId: string | null;
   canvasUrl: string | null;
   videoUrl: string | null;
   duration: number;
@@ -119,6 +149,28 @@ export interface VideoData {
   format: 'mp4' | 'webm';
   approved: boolean;
 }
+
+export interface SearchQuery {
+  label: string;
+  query: string;
+  source: 'wikimedia' | 'external';
+  url?: string;
+}
+
+export interface ScoredImage {
+  image: ImageData;
+  tier: RelevanceTier;
+  score: number;
+  reasons: string[];
+}
+
+export interface MigrationReport {
+  migrated: number;
+  errors: string[];
+  details: string[];
+}
+
+export type SaveResult = { ok: true } | { ok: false; error: string };
 
 export interface ControlData {
   checks: {
