@@ -52,6 +52,7 @@ export interface WikipediaArticle {
 export interface FactData {
   id: string;
   text: string;
+  sourceName?: string;
   sourceUrl: string;
   verified: boolean;
 }
@@ -76,6 +77,7 @@ export interface ImageData {
   author: string;
   license: string;
   licenseUrl: string;
+  sourceUrl?: string;
   source: 'wikimedia' | 'upload' | 'polona' | 'archiwach' | 'nac';
   downloaded: boolean;
   matchedSentence?: string;
