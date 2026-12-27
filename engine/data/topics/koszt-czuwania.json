@@ -1,0 +1,17 @@
+{
+  "id": "koszt-czuwania",
+  "title": "Roczny koszt urządzeń w trybie czuwania",
+  "calculator": "koszt-czuwania",
+  "inputs": {
+    "mocW": null,
+    "godzinyCzuwaniaDobowo": null,
+    "cenaKwhPln": null
+  },
+  "assumptions": [
+    "Roczny koszt = moc (W) × godziny czuwania na dobę × 365 dni × cena kWh (zł) / 1000.",
+    "Wszystkie dane wejściowe muszą być podane – silnik ich nie uzupełnia."
+  ],
+  "sources": [],
+  "validFrom": null,
+  "validTo": null
+}

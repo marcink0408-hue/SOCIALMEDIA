@@ -16,6 +16,12 @@ dist-ssr
 .env*
 !.env.example
 
+# Engine
+engine/node_modules
+engine/out
+engine/out/**
+engine/assets/*.mp3
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

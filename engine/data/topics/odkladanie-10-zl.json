@@ -1,0 +1,19 @@
+{
+  "id": "odkladanie-10-zl",
+  "title": "Odzyskiwanie 10 zł dziennie – ile uzbierasz w 1, 5 i 10 lat?",
+  "calculator": "odkladanie-10-zl",
+  "inputs": {
+    "kwotaDziennie": 10,
+    "waluta": "PLN",
+    "dniWRoku": 365,
+    "okresyLata": [1, 5, 10]
+  },
+  "assumptions": [
+    "Rok ma 365 dni (brak lat przestępnych).",
+    "Brak odsetek i inflacji – czysta arytmetyka dodawania.",
+    "Kwota odkładana jest stała: 10 zł dziennie."
+  ],
+  "sources": [],
+  "validFrom": null,
+  "validTo": null
+}

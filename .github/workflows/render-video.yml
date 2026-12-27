@@ -1,0 +1,56 @@
+name: Render vertical video
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: ID tematu do wyrenderowania
+        required: true
+        default: 'odkladanie-10-zl'
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sprawdź sekrety
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then echo "Brak sekretu OPENROUTER_API_KEY" >&2; exit 1; fi
+          if [ -z "$GOOGLE_TTS_API_KEY" ]; then echo "Brak sekretu GOOGLE_TTS_API_KEY" >&2; exit 1; fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Zainstaluj zależności engine
+        working-directory: engine
+        run: npm install
+
+      - name: Zainstaluj przeglądarkę Remotion
+        working-directory: engine
+        run: npx remotion browser install || true
+
+      - name: Render wideo
+        working-directory: engine
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          GOOGLE_TTS_API_KEY: ${{ secrets.GOOGLE_TTS_API_KEY }}
+        run: npm run video -- --topic ${{ github.event.inputs.topic }}
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: video-${{ github.event.inputs.topic }}
+          path: engine/out/

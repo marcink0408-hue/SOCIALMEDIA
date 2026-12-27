@@ -1,0 +1,31 @@
+{
+  "name": "@socialmedia/video-engine",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "video": "tsx scripts/render.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "dev:preview": "remotion preview"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.323",
+    "@remotion/cli": "4.0.323",
+    "@remotion/google-fonts": "4.0.323",
+    "@remotion/media-utils": "4.0.323",
+    "@remotion/renderer": "4.0.323",
+    "dotenv": "16.4.7",
+    "remotion": "4.0.323",
+    "tsx": "4.19.2",
+    "zod": "3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "5.7.3",
+    "vitest": "^5.1.2"
+  }
+}
