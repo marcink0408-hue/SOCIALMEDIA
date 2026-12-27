@@ -24,7 +24,7 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
       ctx.fillStyle = '#fff';
       ctx.font = 'bold 40px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(data.project.topic?.selectedArticle?.title || 'Tytuł haka', 540, 1600);
+      ctx.fillText(data.project.topic?.selectedProposal?.title || 'Tytuł haka', 540, 1600);
       setCanvasUrl(canvas.toDataURL('image/png'));
       const next = { ...data };
       const vid: any = next.project.video || { id: '', canvasUrl: '', videoUrl: null, duration: 0, musicFile: null, musicLicense: '', kenBurns: false, captions: false, titleCard: false, sourcesSlide: false, exported: false, format: 'mp4' as const, approved: false };

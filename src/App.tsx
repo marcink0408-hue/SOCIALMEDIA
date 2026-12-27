@@ -15,6 +15,8 @@ export function useApp() {
 const automationReducer = (state: AppData, action: { type: string; payload: any }): AppData => {
   const next = { ...state, updatedAt: new Date().toISOString() };
   switch (action.type) {
+    case 'SET_STARTED':
+      return { ...next, started: action.payload === undefined ? true : action.payload };
     case 'SET_CITY':
       next.project = { ...next.project, topic: { ...(next.project.topic || {} as any), city: action.payload } };
       return next;
@@ -399,16 +401,22 @@ function AppInner() {
           <div className="w-16 h-16 bg-cyan-500 rounded-2xl flex items-center justify-center text-white font-bold text-2xl mx-auto">SS</div>
           <h1 className="text-3xl font-bold text-white">Social Studio</h1>
           <p className="text-slate-400 text-lg">
-            Przejdź od szukania tematu do opublikowanej rolki w jednym przebiegu. Bez pytań, bez etapów testowych. Twoje dane zostaną zachowane.
+            Profesjonalne studio produkcji historycznych rolek. Od researchu tematu po opublikowany materiał – w jednym przebiegu.
           </p>
           <div className="bg-slate-800 border border-slate-700 rounded-2xl p-8">
             <h2 className="text-xl font-bold mb-4">Gotowy do startu?</h2>
-            <p className="text-sm text-slate-400 mb-6">Kliknij „Zacznij”, a pierwszy krok to wybór miasta i tematu z polskiej Wikipedii.</p>
+            <p className="text-sm text-slate-400 mb-6">Wybierz miasto, przejdź przez research tematów historycznych, zebierz fakty i źródła, przygotuj scenariusz i opublikuj rolkę.</p>
             <button className="btn-primary w-full py-6 text-xl" onClick={() => {
-              dispatch({ type: 'SET_CITY', payload: '' });
+              dispatch({ type: 'SET_STARTED' });
               dispatch({ type: 'SET_CURRENT_STEP', payload: 1 });
               setActiveTab('automat');
             }}>Zacznij</button>
+          </div>
+          <div className="mt-4">
+            <button className="text-sm text-slate-400 hover:text-cyan-400 underline" onClick={() => {
+              localStorage.removeItem('social_studio_v1');
+              location.reload();
+            }}>Wyczyść dane i zacznij od nowa</button>
           </div>
         </div>
       </div>
@@ -433,6 +441,17 @@ function AppInner() {
                 {t.label}
               </button>
             ))}
+            {data.started && (
+              <button
+                onClick={() => {
+                  dispatch({ type: 'SET_STARTED', payload: false });
+                  setActiveTab('kreator');
+                }}
+                className="px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white ml-2 border border-slate-600"
+              >
+                ⬅ Powrót do ekranu startowego
+              </button>
+            )}
           </nav>
         </div>
       </header>

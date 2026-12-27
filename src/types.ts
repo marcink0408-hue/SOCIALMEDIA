@@ -34,19 +34,30 @@ export interface ProjectState {
   publish: PublishData | null;
 }
 
-export interface TopicData {
+export interface TopicProposal {
+  id: string;
+  title: string;
+  description: string;
   city: string;
-  articles: WikipediaArticle[];
-  selectedArticle: WikipediaArticle | null;
-  chosenTopic: string;
-  backupTopics: string[];
+  region?: string;
+  institution: string;
+  institutionUrl: string;
+  sourceUrl: string;
+  materialType: 'fotografia' | 'dokument' | 'mapa' | 'publikacja' | 'artykuł' | 'pocztówka';
+  verificationNeeded: boolean;
+  category: string;
 }
 
-export interface WikipediaArticle {
-  title: string;
-  extract: string;
-  url: string;
-  pageid: number;
+export interface TopicData {
+  city: string;
+  region?: string;
+  proposals: TopicProposal[];
+  selectedProposal: TopicProposal | null;
+  chosenTopic: string;
+  topicDescription: string;
+  sourceInstitutions: string[];
+  sourceLinks: string[];
+  backupTopics: string[];
 }
 
 export interface FactData {

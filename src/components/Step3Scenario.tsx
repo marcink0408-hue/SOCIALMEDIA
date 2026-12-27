@@ -4,7 +4,7 @@ import type { AppData } from '../types';
 type Duration = 30 | 45 | 60;
 
 export default function Step3Scenario({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
-  const topic = data.project.topic?.selectedArticle;
+  const topic = data.project.topic?.selectedProposal;
   const facts = data.project.facts;
   const [aiResponse, setAiResponse] = useState(data.project.scenario?.aiResponse || '');
   const [duration, setDuration] = useState<Duration>(45);

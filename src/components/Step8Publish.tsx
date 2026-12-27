@@ -9,7 +9,7 @@ export default function Step8Publish({ data, onUpdate }: { data: AppData; onUpda
   ], [data.project.facts, data.project.images]);
 
   const description = [
-    `📍 ${data.project.topic?.selectedArticle?.title || 'Historia, której nie znasz'}`,
+    `📍 ${data.project.topic?.selectedProposal?.title || 'Historia, której nie znasz'}`,
     '',
     data.project.scenario?.aiResponse || 'Dodaj własny opis materiału.',
     '',

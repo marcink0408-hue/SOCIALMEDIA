@@ -6,7 +6,7 @@ export default function Step2Facts({ data, onUpdate }: { data: AppData; onUpdate
   const [sourceUrl, setSourceUrl] = useState('');
   const [sourceName, setSourceName] = useState('');
   const facts = data.project.facts;
-  const topic = data.project.topic?.selectedArticle;
+  const topic = data.project.topic?.selectedProposal;
 
   const addFact = () => {
     if (!factText.trim() || !sourceUrl.trim() || facts.length >= 3) return;
