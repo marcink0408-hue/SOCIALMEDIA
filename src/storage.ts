@@ -1,6 +1,7 @@
-import type { AppData, MigrationReport, ProjectState, SaveResult } from './types';
+import type { AppData, AssetStatus, AssetType, ImageData, MigrationReport, ProjectState, SaveResult } from './types';
 
 const STORAGE_KEY = 'social_studio_v1';
+const MIGRATION_STATUS_KEY = 'social_studio_migration_status';
 
 export const defaultData: AppData = {
   version: '1.0.0',
@@ -41,6 +42,67 @@ export const defaultData: AppData = {
 
 // ---------- localStorage ----------
 
+// Migracja jest oznaczona jako zakończona, aby nie uruchamiać jej przy każdym przejściu do Kroku 6.
+export function getMigrationStatus(): { done: boolean; version: number } | null {
+  try {
+    const raw = localStorage.getItem(MIGRATION_STATUS_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as { done: boolean; version: number };
+  } catch {
+    return null;
+  }
+}
+
+export function setMigrationStatus(done: boolean, version: number): void {
+  try {
+    localStorage.setItem(MIGRATION_STATUS_KEY, JSON.stringify({ done, version }));
+  } catch {
+    // localStorage niedostępne – ignorujemy, migracja nadal będzie działać w pamięci sesji.
+  }
+}
+
+const DATA_URL_REGEX = /^data:/i;
+const BLOB_URL_REGEX = /^blob:/i;
+const HTTPS_URL_REGEX = /^https?:\/\//i;
+
+function isBlobOrDataUrl(url: string | null | undefined): boolean {
+  return Boolean(url && (DATA_URL_REGEX.test(url) || BLOB_URL_REGEX.test(url)));
+}
+
+function isExternalUrl(url: string | null | undefined): boolean {
+  return Boolean(url && HTTPS_URL_REGEX.test(url));
+}
+
+// Usuwa tymczasowe adresy blob z danych przed zapisem do localStorage.
+// Dla plików lokalnych zapisywany jest wyłącznie fileId (identyfikator w IndexedDB).
+// Adresy blob są tworzone dynamicznie w sesji i nigdy nie są utrwalane.
+export function cleanForStorage(data: AppData): AppData {
+  const next = JSON.parse(JSON.stringify(data)) as AppData;
+
+  for (const img of next.project.images) {
+    if (img.fileId && isBlobOrDataUrl(img.url)) {
+      img.url = '';
+    }
+    if (img.fileId && isBlobOrDataUrl(img.thumbUrl)) {
+      img.thumbUrl = '';
+    }
+  }
+
+  const v = next.project.video;
+  if (v) {
+    const rec = v as unknown as Record<string, string | null>;
+    if (rec.canvasFileId && isBlobOrDataUrl(rec.canvasUrl || undefined)) rec.canvasUrl = null;
+    if (rec.videoFileId && isBlobOrDataUrl(rec.videoUrl || undefined)) rec.videoUrl = null;
+  }
+
+  const voice = next.project.voice;
+  if (voice && voice.audioFileId && isBlobOrDataUrl(voice.audioUrl)) {
+    voice.audioUrl = '';
+  }
+
+  return next;
+}
+
 export function loadData(): AppData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -54,7 +116,8 @@ export function loadData(): AppData {
 
 export function saveData(data: AppData): SaveResult {
   try {
-    const next = { ...data, updatedAt: new Date().toISOString() };
+    const cleaned = cleanForStorage(data);
+    const next = { ...cleaned, updatedAt: new Date().toISOString() };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     syncToFirebase(next);
     return { ok: true };
@@ -309,53 +372,115 @@ export function fileToDataUrl(file: File): Promise<string> {
 
 // ---------- Migracja danych z localStorage (Krok 6) ----------
 
-const DATA_URL_REGEX = /^data:/i;
-const BLOB_URL_REGEX = /^blob:/i;
-
 async function fetchAsBlob(url: string): Promise<Blob> {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status} przy pobieraniu ${url}`);
   return res.blob();
 }
 
-function isMigratableUrl(url: string | null | undefined): boolean {
-  return Boolean(url && (DATA_URL_REGEX.test(url) || BLOB_URL_REGEX.test(url)));
-}
-
 function generateFileId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+// Klasyfikuje adres URL zdjęcia: lokalny (blob/data/IndexedDB) czy zewnętrzny (HTTPS).
+function classifyImage(img: ImageData): { type: AssetType; migratable: boolean } {
+  if (img.fileId) return { type: 'local', migratable: false };
+  if (isExternalUrl(img.url)) return { type: 'external', migratable: false };
+  if (isBlobOrDataUrl(img.url)) return { type: 'local', migratable: true };
+  return { type: 'external', migratable: false };
+}
+
+// Próbuje odzyskać dane pliku z dotychczasowego zapisu w localStorage.
+async function tryRecoverFromLegacyStorage(img: ImageData): Promise<Blob | null> {
+  try {
+    const raw = localStorage.getItem(`legacy_asset_${img.id}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed.dataUrl) {
+        const res = await fetch(parsed.dataUrl);
+        return res.blob();
+      }
+    }
+  } catch {
+    // ignoruj
+  }
+  return null;
+}
+
 export async function migrateStoredData(data: AppData): Promise<{ data: AppData; report: MigrationReport }> {
+  const existingStatus = getMigrationStatus();
+  if (existingStatus?.done) {
+    return { data, report: { migrated: 0, errors: [], details: ['Migracja już zakończona wcześniej – pominięta.'] } };
+  }
+
   const report: MigrationReport = { migrated: 0, errors: [], details: [] };
   const next = JSON.parse(JSON.stringify(data)) as AppData;
 
-  // Obrazy z biblioteki: przenieś Base64 / object URL do IndexedDB, zastąp identyfikatorem.
   for (const img of next.project.images) {
-    if (img.fileId) {
-      continue; // już wcześniej przeniesiony – unikaj duplikatów przy ponownym uruchomieniu
+    const classification = classifyImage(img);
+    if (img.fileId && img.status === 'available') {
+      report.details.push(`Obraz ${img.id} („${img.title}”) już w IndexedDB – pominięto.`);
+      continue;
     }
-    if (!isMigratableUrl(img.url)) continue;
-    try {
-      const blob = await fetchAsBlob(img.url);
-      const id = generateFileId('img');
-      await saveFile(id, blob, { name: img.title || 'obraz', type: blob.type, kind: 'image', size: blob.size });
-      img.fileId = id;
-      // Roboczy adres tylko na czas bieżącej sesji (nie jest utrwalany w localStorage).
-      const sessionUrl = URL.createObjectURL(blob);
-      img.url = sessionUrl;
-      if (!img.thumbUrl || isMigratableUrl(img.thumbUrl)) {
-        img.thumbUrl = sessionUrl;
+    if (classification.type === 'external') {
+      img.assetType = 'external';
+      img.status = 'available';
+      img.originalUrl = img.url;
+      img.errorMessage = undefined;
+      report.details.push(`Obraz ${img.id} („${img.title}”) to zasób zewnętrzny (${img.url}) – zachowano oryginalny adres.`);
+      continue;
+    }
+    if (classification.migratable && img.url) {
+      let blob: Blob | null = null;
+      try {
+        blob = await fetchAsBlob(img.url);
+      } catch {
+        try {
+          const recovered = await tryRecoverFromLegacyStorage(img);
+          if (recovered) blob = recovered;
+        } catch {
+          // ignoruj
+        }
       }
-      report.migrated++;
-      report.details.push(`Obraz ${img.id} („${img.title}”) przeniesiony do IndexedDB (${id}).`);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      report.errors.push(`Nie udało się przenieść obrazu ${img.id} („${img.title}”): ${message}.`);
+      if (blob) {
+        try {
+          const id = generateFileId('img');
+          await saveFile(id, blob, { name: img.title || 'obraz', type: blob.type, kind: 'image', size: blob.size });
+          img.fileId = id;
+          img.assetType = 'local';
+          img.status = 'available';
+          img.errorMessage = undefined;
+          const sessionUrl = URL.createObjectURL(blob);
+          img.url = sessionUrl;
+          if (!img.thumbUrl || isBlobOrDataUrl(img.thumbUrl)) img.thumbUrl = sessionUrl;
+          report.migrated++;
+          report.details.push(`Obraz ${img.id} („${img.title}”) przeniesiony do IndexedDB (${id}).`);
+        } catch (error: unknown) {
+          const message = error instanceof Error ? error.message : String(error);
+          img.assetType = 'local';
+          img.status = 'unavailable';
+          img.errorMessage = `Błąd zapisu do IndexedDB: ${message}`;
+          report.errors.push(`Nie udało się zapisać obrazu ${img.id} („${img.title}”) do IndexedDB: ${message}.`);
+        }
+      } else {
+        img.assetType = 'local';
+        img.status = 'unavailable';
+        img.errorMessage = 'Plik niedostępny – adres blob utracony po odświeżeniu strony.';
+        report.errors.push(`Obraz ${img.id} („${img.title}”) nie mógł zostać odzyskany – plik niedostępny. Metadane zachowane.`);
+        report.details.push(`Obraz ${img.id} („${img.title}”) oznaczony jako niedostępny (brak pliku źródłowego).`);
+      }
+      continue;
+    }
+    if (!img.url && !img.fileId) {
+      img.assetType = 'local';
+      img.status = 'unavailable';
+      img.errorMessage = 'Brak adresu źródłowego i identyfikatora pliku.';
+      report.errors.push(`Obraz ${img.id} („${img.title}”) nie ma ani adresu, ani identyfikatora pliku.`);
+      continue;
     }
   }
 
-  // Wideo: klatka podglądu i wyeksportowany film.
+  // Wideo.
   const video = next.project.video;
   if (video) {
     const fields = [
@@ -365,7 +490,8 @@ export async function migrateStoredData(data: AppData): Promise<{ data: AppData;
     for (const { field, urlField, kind } of fields) {
       const record = video as unknown as Record<string, string | null>;
       const url = record[urlField];
-      if (!url || record[field] || !isMigratableUrl(url)) continue;
+      if (!url || record[field]) continue;
+      if (!isBlobOrDataUrl(url)) continue;
       try {
         const blob = await fetchAsBlob(url);
         const id = generateFileId('vid');
@@ -389,9 +515,9 @@ export async function migrateStoredData(data: AppData): Promise<{ data: AppData;
     }
   }
 
-  // Głos nagrany użytkownika.
+  // Głos.
   const voice = next.project.voice;
-  if (voice && voice.audioUrl && !voice.audioFileId && isMigratableUrl(voice.audioUrl)) {
+  if (voice && voice.audioUrl && !voice.audioFileId && isBlobOrDataUrl(voice.audioUrl)) {
     try {
       const blob = await fetchAsBlob(voice.audioUrl);
       const id = generateFileId('audio');
@@ -407,6 +533,12 @@ export async function migrateStoredData(data: AppData): Promise<{ data: AppData;
     }
   }
 
+  try {
+    setMigrationStatus(true, 1);
+  } catch {
+    // ignoruj
+  }
+
   return { data: next, report };
 }
 
@@ -416,30 +548,50 @@ export async function rehydrateUrls(data: AppData): Promise<AppData> {
   const next = JSON.parse(JSON.stringify(data)) as AppData;
 
   for (const img of next.project.images) {
-    if (img.fileId && (!img.url || /^(blob:|data:)/i.test(img.url))) {
-      try {
-        const url = await resolveFileUrl(img.fileId);
-        img.url = url;
-        if (!img.thumbUrl || /^(blob:|data:)/i.test(img.thumbUrl)) img.thumbUrl = url;
-      } catch {
-        // Nieblokujące – obraz pozostaje bez podglądu do momentu ponownego wyboru.
+    // Pliki lokalne z fileId (również stare rekordy bez assetType): odtwórz adres blob z IndexedDB.
+    if (img.fileId && (!img.assetType || img.assetType === 'local') && (!img.status || img.status === 'available')) {
+      img.assetType = 'local';
+      img.status = 'available';
+      if (!img.url || isBlobOrDataUrl(img.url)) {
+        try {
+          const url = await resolveFileUrl(img.fileId);
+          img.url = url;
+        } catch {
+          img.status = 'unavailable';
+          img.errorMessage = 'Nie można odtworzyć pliku z IndexedDB.';
+        }
       }
+      if ((!img.thumbUrl || isBlobOrDataUrl(img.thumbUrl)) && img.url) {
+        img.thumbUrl = img.url;
+      }
+    }
+    // Zasoby zewnętrzne (również stare rekordy z adresem HTTPS): zachowaj oryginalny adres HTTPS.
+    if (!img.fileId && img.url && isExternalUrl(img.url) && (!img.assetType || img.assetType === 'external')) {
+      img.assetType = 'external';
+      img.status = 'available';
+      img.originalUrl = img.url;
+    }
+    // Stare adresy blob bez fileId – nie można ich odtworzyć, oznacz jako niedostępne.
+    if (!img.fileId && img.url && isBlobOrDataUrl(img.url) && (!img.assetType || img.assetType === 'local')) {
+      img.assetType = 'local';
+      img.status = 'unavailable';
+      img.errorMessage = 'Plik niedostępny – adres blob utracony po odświeżeniu strony.';
     }
   }
 
   const v = next.project.video;
   if (v) {
     const rec = v as unknown as Record<string, string | null>;
-    if (rec.canvasFileId && (!rec.canvasUrl || /^(blob:|data:)/i.test(rec.canvasUrl || ''))) {
+    if (rec.canvasFileId && (!rec.canvasUrl || isBlobOrDataUrl(rec.canvasUrl || ''))) {
       try { rec.canvasUrl = await resolveFileUrl(rec.canvasFileId); } catch { /* ok */ }
     }
-    if (rec.videoFileId && (!rec.videoUrl || /^(blob:|data:)/i.test(rec.videoUrl || ''))) {
+    if (rec.videoFileId && (!rec.videoUrl || isBlobOrDataUrl(rec.videoUrl || ''))) {
       try { rec.videoUrl = await resolveFileUrl(rec.videoFileId); } catch { /* ok */ }
     }
   }
 
   const voice = next.project.voice;
-  if (voice && voice.audioFileId && (!voice.audioUrl || /^(blob:|data:)/i.test(voice.audioUrl || ''))) {
+  if (voice && voice.audioFileId && (!voice.audioUrl || isBlobOrDataUrl(voice.audioUrl || ''))) {
     try { voice.audioUrl = await resolveFileUrl(voice.audioFileId); } catch { /* ok */ }
   }
 

@@ -93,6 +93,8 @@ export type ImageSource =
   | 'external';
 
 export type RelevanceTier = 'very' | 'related' | 'supplementary';
+export type AssetType = 'local' | 'external';
+export type AssetStatus = 'available' | 'unavailable' | 'pending';
 
 export interface ImageData {
   id: string;
@@ -119,6 +121,14 @@ export interface ImageData {
   relevanceReasons: string[];
   // Bezpośredni odnośnik do zewnętrznego wyszukiwania (źródła bez API).
   externalSearchUrl?: string;
+  // Typ zasobu: lokalny (IndexedDB) lub zewnętrzny (HTTPS).
+  assetType: AssetType;
+  // Dostępność zasobu.
+  status: AssetStatus;
+  // Komunikat błędu, jeśli zasób jest niedostępny.
+  errorMessage?: string;
+  // Oryginalny adres HTTPS dla zasobów zewnętrznych.
+  originalUrl?: string;
 }
 
 export interface VoiceData {

@@ -15,6 +15,7 @@ export default function VideoCanvas({ images, audioUrl, duration, onVideoReady }
   const [recording, setRecording] = useState(false);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const prevVideoUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -42,12 +43,10 @@ export default function VideoCanvas({ images, audioUrl, duration, onVideoReady }
     const drawImageCover = (img: HTMLImageElement, t: number, total: number) => {
       const { width: iw, height: ih } = img;
       const cw = 1080, ch = 1920;
-      // Cover: scale to fill
       const scale = Math.max(cw / iw, ch / ih);
       const sw = iw * scale, sh = ih * scale;
-      // Ken Burns: slowly zoom and pan
       const progress = t / total;
-      const z = 1 + 0.1 * progress; // zoom 10% over duration
+      const z = 1 + 0.1 * progress;
       const dx = (cw - sw * z) / 2;
       const dy = (ch - sh * z) / 2;
       ctx.drawImage(img, dx, dy, sw * z, sh * z);
@@ -56,13 +55,11 @@ export default function VideoCanvas({ images, audioUrl, duration, onVideoReady }
     const startRender = async () => {
       try {
         stream = canvas.captureStream(30);
-        // Add audio track
         const ac = new AudioContext();
         if (audioBuffer) {
           const src = ac.createBufferSource();
           src.buffer = audioBuffer;
           src.connect(ac.destination);
-          // We'll use the audio context output via a MediaStreamAudioDestinationNode
           const dest = ac.createMediaStreamDestination();
           src.connect(dest);
           (stream as any).addTrack?.(dest.stream.getAudioTracks()[0]);
@@ -74,6 +71,8 @@ export default function VideoCanvas({ images, audioUrl, duration, onVideoReady }
         mediaRecorder.onstop = async () => {
           const blob = new Blob(recordedChunks, { type: mimeType });
           const url = URL.createObjectURL(blob);
+          if (prevVideoUrlRef.current) { try { URL.revokeObjectURL(prevVideoUrlRef.current); } catch { /* ok */ } }
+          prevVideoUrlRef.current = url;
           setVideoUrl(url);
           onVideoReady(url);
           setRecording(false);
@@ -82,7 +81,7 @@ export default function VideoCanvas({ images, audioUrl, duration, onVideoReady }
         mediaRecorder.start();
         setRecording(true);
 
-        const totalTime = duration + 3; // voice + title card
+        const totalTime = duration + 3;
         const start = performance.now();
 
         const animate = () => {
@@ -120,6 +119,8 @@ export default function VideoCanvas({ images, audioUrl, duration, onVideoReady }
       if (animationId) cancelAnimationFrame(animationId);
       if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
       if (stream) stream.getTracks().forEach(t => t.stop());
+      if (prevVideoUrlRef.current) { try { URL.revokeObjectURL(prevVideoUrlRef.current); } catch { /* ok */ } }
+      if (videoUrl) { try { URL.revokeObjectURL(videoUrl); } catch { /* ok */ } }
     };
   }, [images, audioUrl, duration, onVideoReady]);
 

@@ -1,6 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AppData, VideoData } from '../types';
-import { saveFile } from '../storage';
+import type { AppData, AssetStatus, AssetType, ImageData, VideoData } from '../types';
+import { getFileBlob, resolveFileUrl, revokeFileUrl, saveFile } from '../storage';
+
+// Wspólna funkcja ładowania obrazu do Canvas.
+// Rozpoznaje lokalny identyfikator zasobu (fileId), pobiera Blob z IndexedDB,
+// odtwarza Object URL, obsługuje zewnętrzne adresy HTTPS i błędy ładowania.
+// Zwraca obiekt URL, którego wywołujący musi się pozbyć (URL.revokeObjectURL)
+// po zakończeniu używania, lub rzuca błąd z opisem problemu.
+export async function loadImage(img: ImageData): Promise<string> {
+  // Zasób lokalny w IndexedDB.
+  if (img.assetType === 'local' && img.fileId) {
+    const blob = await getFileBlob(img.fileId);
+    if (!blob) {
+      throw new Error(`Plik „${img.title || img.id}” nie znaleziony w IndexedDB (id: ${img.fileId}).`);
+    }
+    return URL.createObjectURL(blob);
+  }
+  // Zasób zewnętrzny (HTTPS).
+  if (img.assetType === 'external' && (img.originalUrl || img.url)) {
+    return img.originalUrl || img.url;
+  }
+  // Fallback: próbuj użyć url bezpośrednio (może być blob URL z bieżącej sesji).
+  if (img.url) {
+    return img.url;
+  }
+  throw new Error(`Obraz „${img.title || img.id}” nie ma dostępnego źródła (brak fileId i adresu URL).`);
+}
 
 export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate: (d: AppData) => void }) {
   const images = data.project.images;
@@ -13,7 +38,9 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
   const [format, setFormat] = useState<'mp4' | 'webm'>(availableFormats[0]);
   const [progress, setProgress] = useState(0);
   const [exporting, setExporting] = useState(false);
+  const [unavailableImages, setUnavailableImages] = useState<string[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const activeUrls = useRef<Set<string>>(new Set());
 
   const canvasUrlPrev = useRef<string | null>(data.project.video?.canvasUrl || null);
   const videoUrlPrev = useRef<string | null>(data.project.video?.videoUrl || null);
@@ -25,10 +52,39 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
 
   useEffect(() => {
     return () => {
+      activeUrls.current.forEach(url => { try { URL.revokeObjectURL(url); } catch { /* ok */ } });
+      activeUrls.current.clear();
       if (canvasUrlPrev.current) { try { URL.revokeObjectURL(canvasUrlPrev.current); } catch { /* ok */ } }
       if (videoUrlPrev.current) { try { URL.revokeObjectURL(videoUrlPrev.current); } catch { /* ok */ } }
     };
   }, []);
+
+  const trackUrl = (url: string) => {
+    activeUrls.current.add(url);
+    return url;
+  };
+
+  const untrackUrl = (url: string) => {
+    activeUrls.current.delete(url);
+    try { URL.revokeObjectURL(url); } catch { /* ok */ }
+  };
+
+  // Oblicz listę obrazów niedostępnych (per obraz, nie blokuje całości).
+  const computeUnavailable = () => {
+    const missing: string[] = [];
+    for (const img of images) {
+      if (img.assetType === 'local' && img.status === 'unavailable') {
+        missing.push(`${img.title || img.id} (${img.errorMessage || 'brak pliku'})`);
+      } else if (img.assetType === 'local' && img.fileId && !img.url && !img.thumbUrl) {
+        missing.push(`${img.title || img.id} (brak adresu podglądu)`);
+      }
+    }
+    setUnavailableImages(missing);
+  };
+
+  useEffect(() => {
+    computeUnavailable();
+  }, [images]);
 
   const newVideoRecord = (): VideoData => ({
     id: data.project.video?.id || `vid-${Date.now().toString(36)}`,
@@ -49,13 +105,47 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
   });
 
   const makeVideo = useCallback(async () => {
+    if (abortRef.current?.signal.aborted) return;
+    abortRef.current = new AbortController();
     setExporting(false);
     setProgress(0);
+
+    // Wybierz pierwsze dostępne zdjęcie do podglądu (nie zamykaj całości na pierwszym brakującym).
+    let firstAvailable: ImageData | null = null;
+    for (const img of images) {
+      if (img.assetType === 'external' || (img.assetType === 'local' && img.status === 'available')) {
+        firstAvailable = img;
+        break;
+      }
+    }
+
+    if (!firstAvailable) {
+      const names = images.map(i => i.title || i.id).join(', ');
+      alert(`Brak dostępnych zdjęć do podglądu. Materiały: ${names}`);
+      return;
+    }
+
+    let previewUrl: string | null = null;
+    try {
+      previewUrl = await loadImage(firstAvailable);
+      trackUrl(previewUrl);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      alert(`Nie można wczytać pierwszego zdjęcia do podglądu: „${firstAvailable.title || firstAvailable.id}” – ${msg}`);
+      return;
+    }
+
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.src = images[0]?.url || '';
+    img.src = previewUrl;
+
     return new Promise<void>((resolve) => {
       img.onload = async () => {
+        if (abortRef.current?.signal.aborted) {
+          if (previewUrl) untrackUrl(previewUrl);
+          resolve();
+          return;
+        }
         try {
           const canvas = document.createElement('canvas');
           canvas.width = 1080;
@@ -73,10 +163,13 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
           const id = `canvas-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
           await saveFile(id, blob, { name: 'podglad-rolki.png', type: 'image/png', kind: 'canvas', size: blob.size });
           const sessionUrl = URL.createObjectURL(blob);
+          trackUrl(sessionUrl);
           revokePrev(canvasUrlPrev.current, canvasUrlPrev);
           canvasUrlPrev.current = sessionUrl;
           setCanvasUrl(sessionUrl);
           setProgress(100);
+
+          if (previewUrl) untrackUrl(previewUrl);
 
           const next = { ...data };
           const vid = newVideoRecord();
@@ -91,13 +184,18 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
           next.project.video = vid;
           onUpdate(next);
         } catch (err) {
+          if (previewUrl) untrackUrl(previewUrl);
           alert('Błąd generowania podglądu: ' + (err instanceof Error ? err.message : String(err)));
         }
         resolve();
       };
-      img.onerror = () => { alert('Nie można wczytać pierwszego zdjęcia do podglądu.'); resolve(); };
+      img.onerror = () => {
+        if (previewUrl) untrackUrl(previewUrl);
+        alert(`Nie można wczytać zdjęcia „${firstAvailable.title || firstAvailable.id}” do podglądu.`);
+        resolve();
+      };
     });
-  }, [images, voice, data, onUpdate, availableFormats]);
+  }, [images, voice, data, onUpdate, availableFormats, trackUrl, untrackUrl]);
 
   const exportVideo = useCallback(async () => {
     if (exporting) {
@@ -137,6 +235,7 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
         try {
           await saveFile(id, blob, { name: 'rolka.' + (mime.includes('mp4') ? 'mp4' : 'webm'), type: mime, kind: 'video', size: blob.size });
           const sessionUrl = URL.createObjectURL(blob);
+          trackUrl(sessionUrl);
           revokePrev(videoUrlPrev.current, videoUrlPrev);
           videoUrlPrev.current = sessionUrl;
           setVideoUrl(sessionUrl);
@@ -181,6 +280,15 @@ export default function Step6Video({ data, onUpdate }: { data: AppData; onUpdate
         </div>
       </div>
 
+      {unavailableImages.length > 0 && (
+        <div className="bg-amber-900/30 border border-amber-700 rounded-xl p-3 mb-4">
+          <h4 className="text-amber-400 font-semibold mb-2">Materiały niedostępne:</h4>
+          <ul className="list-disc list-inside text-amber-200 text-sm space-y-1">
+            {unavailableImages.map((m, i) => <li key={i}>{m}</li>)}
+          </ul>
+          <p className="text-xs text-amber-300 mt-2">Możesz wygenerować podgląd z dostępnych materiałów lub zastąpić niedostępne zdjęcia w Kroku 4.</p>
+        </div>
+      )}
       {canvasUrl && (
         <div className="card">
           <h3 className="text-lg font-semibold mb-3">Podgląd</h3>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { AppData, ImageData, RelevanceTier, SearchQuery } from '../types';
+import type { AppData, AssetStatus, AssetType, ImageData, RelevanceTier, SearchQuery } from '../types';
 import { saveFile } from '../storage';
 
 const archiveSources = [
@@ -173,6 +173,9 @@ export default function Step4Images({ data, onUpdate }: { data: AppData; onUpdat
         relevance: "supplementary",
         relevanceScore: 0,
         relevanceReasons: [],
+        assetType: "external" as AssetType,
+        status: "available" as AssetStatus,
+        originalUrl: wm.url,
       }));
       const scored = next.map(img => {
         const r = scoreImage(img, data);
@@ -226,6 +229,8 @@ export default function Step4Images({ data, onUpdate }: { data: AppData; onUpdat
         relevance: "supplementary",
         relevanceScore: 0,
         relevanceReasons: ["Dodane ręcznie przez użytkownika"],
+        assetType: fileId ? "local" : "external" as AssetType,
+        status: fileId ? "available" : "pending" as AssetStatus,
       });
     }
     const next = [...images, ...added];

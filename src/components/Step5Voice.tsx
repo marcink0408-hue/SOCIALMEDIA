@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AppData } from '../types';
 import { saveFile } from '../storage';
 
@@ -7,6 +7,15 @@ export default function Step5Voice({ data, onUpdate }: { data: AppData; onUpdate
   const [recording, setRecording] = useState(false);
   const [audioUrl, setAudioUrl] = useState(data.project.voice?.audioUrl || null);
   const [duration, setDuration] = useState(data.project.voice?.duration || 0);
+  const prevUrlRef = useRef<string | null>(null);
+
+  // Zwolnij poprzedni adres obiektowy, gdy komponent się unmontuje lub url się zmieni.
+  useEffect(() => {
+    return () => {
+      if (prevUrlRef.current) { try { URL.revokeObjectURL(prevUrlRef.current); } catch { /* ok */ } }
+      if (audioUrl) { try { URL.revokeObjectURL(audioUrl); } catch { /* ok */ } }
+    };
+  }, [audioUrl]);
 
   const startRecord = async () => {
     try {
@@ -25,6 +34,8 @@ export default function Step5Voice({ data, onUpdate }: { data: AppData; onUpdate
         } catch {
           // IndexedDB niedostępne – pozostaje tymczasowy adres obiektowy sesji.
         }
+        if (prevUrlRef.current) { try { URL.revokeObjectURL(prevUrlRef.current); } catch { /* ok */ } }
+        prevUrlRef.current = url;
         setAudioUrl(url);
         setDuration(Math.round(blob.size / 1000));
         const next = { ...data };
