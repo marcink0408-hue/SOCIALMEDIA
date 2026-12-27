@@ -58,7 +58,7 @@ ZASADY:
   const openTab = (url: string, service: 'gemini'|'chatgpt'|'claude') => {
     window.open(url, '_blank', 'noopener,noreferrer');
     const next = { ...data };
-    const sc = next.project.scenario || { prompt: '', aiResponse, wordCount, status: 'good' as const, aiService: 'copy' as const, model: '' };
+    const sc = next.project.scenario || { prompt: '', aiResponse, wordCount, status: 'good' as const, aiService: 'copy' as const, model: '', title: '', description: '', hashtags: [] };
     sc.aiService = service;
     sc.prompt = prompt;
     next.project.scenario = sc;

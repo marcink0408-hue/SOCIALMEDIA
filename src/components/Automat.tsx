@@ -87,6 +87,7 @@ export default function Automat() {
     const facts = sentences.slice(0, 3).map((s: string, i: number) => ({
       id: `fact-${i}`,
       text: s.trim(),
+      sourceName: article.title || '',
       sourceUrl: article.url,
       verified: true,
     }));
@@ -128,6 +129,7 @@ export default function Automat() {
       license: img.license,
       licenseUrl: img.licenseUrl,
       source: 'wikimedia' as const,
+      sourceUrl: img.url,
       downloaded: false,
     }));
     dispatch({ type: 'SET_IMAGES', payload: images });
