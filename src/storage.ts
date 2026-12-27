@@ -38,6 +38,7 @@ export const defaultData: AppData = {
   plan: [],
   cinematic: null,
   automation: { step: 'city', progress: 0, currentStepLabel: 'Miasto', loading: false, error: null },
+  research: null,
 };
 
 // ---------- localStorage ----------

@@ -1,5 +1,5 @@
 import { useState, useEffect, useReducer, useRef, useContext, createContext } from 'react';
-import type { AppData } from './types';
+import type { AppData, ResearchState } from './types';
 import { loadData, saveData, exportJSON, importJSON, loadFromFirebase, migrateStoredData, rehydrateUrls } from './storage';
 import Kreator from './components/Kreator';
 import Automat from './components/Automat';
@@ -71,6 +71,32 @@ const automationReducer = (state: AppData, action: { type: string; payload: any 
       return { ...next, automation: { ...next.automation, error: action.payload } };
     case 'SET_DATA':
       return { ...action.payload, updatedAt: new Date().toISOString() };
+    case 'SET_RESEARCH':
+      return { ...state, research: action.payload, updatedAt: new Date().toISOString() };
+    case 'TOGGLE_FACT_SELECTION':
+      if (state.research) {
+        const facts = state.research.facts.map(f =>
+          f.id === action.payload ? { ...f, selected: !f.selected } : f
+        );
+        return { ...state, research: { ...state.research, facts, selectedCount: facts.filter(f => f.selected).length }, updatedAt: new Date().toISOString() };
+      }
+      return state;
+    case 'SET_FACTS_FROM_RESEARCH':
+      if (state.research) {
+        const selected = state.research.facts.filter(f => f.selected);
+        const nextFacts = selected.map((f) => ({
+          id: f.id,
+          text: f.text,
+          sourceName: f.sourceName,
+          sourceUrl: f.sourceUrl,
+          verified: f.verifiedBySource,
+        }));
+        const next = { ...state };
+        next.project = { ...next.project, facts: nextFacts, currentStep: 3 };
+        next.research = { ...next.research, status: 'results' } as ResearchState;
+        return next;
+      }
+      return state;
     default:
       return state;
   }

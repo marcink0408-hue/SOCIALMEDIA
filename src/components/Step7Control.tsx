@@ -8,7 +8,7 @@ export default function Step7Control({ data, onUpdate }: { data: AppData; onUpda
   });
 
   const imagesOk = data.project.images.length >= 6;
-  const factsOk = data.project.facts.length === 3;
+  const factsOk = data.project.facts.length >= 3;
   const voiceOk = !!data.project.voice?.audioUrl;
   const scenarioOk = !!data.project.scenario?.aiResponse;
 

@@ -5,6 +5,7 @@ export interface AppData {
   user: UserProfile;
   project: ProjectState;
   settings: Settings;
+  research: ResearchState | null;
   results: ResultEntry[];
   plan: PlanEntry[];
   cinematic: CinematicState | null;
@@ -210,6 +211,47 @@ export interface Settings {
   firebaseUrl: string;
   useFirebase: boolean;
   showRegulamin: boolean;
+}
+
+// ---------- Research & fact proposal types ----------
+
+export interface FactProposal {
+  id: string;
+  text: string;
+  date?: string;
+  sourceName: string;
+  sourceUrl: string;
+  description: string;
+  confidence: 'high' | 'medium' | 'low';
+  verifiedBySource: boolean;
+  selected: boolean;
+}
+
+export interface ResearchSourceResult {
+  source: string;
+  sourceName: string;
+  url: string;
+  items: ResearchItem[];
+  error?: string;
+}
+
+export interface ResearchItem {
+  title: string;
+  description: string;
+  date?: string;
+  url: string;
+  sourceName: string;
+}
+
+export interface ResearchState {
+  status: 'idle' | 'searching' | 'results' | 'error';
+  query: string;
+  city: string;
+  topic: string;
+  facts: FactProposal[];
+  sources: ResearchSourceResult[];
+  error?: string;
+  selectedCount: number;
 }
 
 export interface ResultEntry {

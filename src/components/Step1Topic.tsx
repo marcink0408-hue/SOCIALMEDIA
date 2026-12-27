@@ -75,6 +75,7 @@ export default function Step1Topic({ data, onUpdate }: { data: AppData; onUpdate
   const selectProposal = (proposal: TopicProposal) => {
     const next = { ...data };
     next.project.topic = { city, proposals, selectedProposal: proposal, chosenTopic: proposal.title, topicDescription: proposal.description, sourceInstitutions: [proposal.institution], sourceLinks: [proposal.sourceUrl], backupTopics: proposals.filter(p => p.id !== proposal.id).map(p => p.title) };
+    next.project.currentStep = 2;
     onUpdate(next);
   };
 
