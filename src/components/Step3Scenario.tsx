@@ -45,7 +45,7 @@ ZASADY:
   const saveResponse = (value: string) => {
     setAiResponse(value);
     const next = { ...data };
-    const sc = next.project.scenario || { prompt: '', aiResponse: '', wordCount: 0, status: 'good' as const, aiService: 'copy' as const, model: '' };
+    const sc = next.project.scenario || { prompt: '', aiResponse: '', wordCount: 0, status: 'good' as const, aiService: 'copy' as const, model: '', title: '', description: '', hashtags: [] };
     sc.aiResponse = value;
     sc.prompt = prompt;
     sc.wordCount = value.trim().split(/\s+/).filter(Boolean).length;
